@@ -41,4 +41,19 @@ public class MultiDataSourceConfig {
             @Qualifier("wdmsDataSource") DataSource ds) {
         return new JdbcTemplate(ds);
     }
+
+
+    // ========== LOLFAR ==========
+    @Bean(name = "lolfarDataSource")
+    @ConfigurationProperties(prefix = "spring.datasource.lolfar")
+    public DataSource lolfarDataSource() {
+        return DataSourceBuilder.create().build();
+    }
+
+    @Bean(name = "lolfarJdbcTemplate")
+    public JdbcTemplate lolfarJdbcTemplate(
+            @Qualifier("lolfarDataSource") DataSource ds) {
+        return new JdbcTemplate(ds);
+    }
+
 }
