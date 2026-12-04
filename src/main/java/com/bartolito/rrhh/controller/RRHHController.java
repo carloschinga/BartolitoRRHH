@@ -5,10 +5,13 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+
+import org.springframework.security.core.Authentication;
 
 @RestController
 @RequestMapping("/api")
@@ -16,6 +19,14 @@ public class RRHHController {
 
     private final RRHHService service;
     private Map<String, Object> response;
+
+    private Integer permisoAUXRH() {
+        Authentication auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated() || auth instanceof org.springframework.security.authentication.AnonymousAuthenticationToken) {
+            throw new org.springframework.web.server.ResponseStatusException(HttpStatus.UNAUTHORIZED, "Usuario no autenticado");
+        }
+        return service.obtenerPermisoAUXRH(auth.getName());
+    }
 
     public RRHHController(RRHHService service) {
 
@@ -104,10 +115,10 @@ public class RRHHController {
 
     /*====================== SECCIÓN DE LA GESTIÓN HORARIO ======================*/
 
-    @GetMapping("/horarios/listarturnos/{codiEmpr}")
-    public ResponseEntity<Map<String, Object>> obtenerHorarioTurnos(@PathVariable Integer codiEmpr) {
+    @GetMapping("/horarios/listarturnos/{EmpresaId}")
+    public ResponseEntity<Map<String, Object>> obtenerHorarioTurnos(@PathVariable("EmpresaId") String EmpresaId) {
 
-        List<Map<String, Object>> result = service.obtenerHorarioPorEmpresaTurnos(codiEmpr);
+        List<Map<String, Object>> result = service.obtenerHorarioPorEmpresaTurnos(EmpresaId);
 
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("horario", result);
@@ -118,6 +129,7 @@ public class RRHHController {
 
         return ResponseEntity.ok(response);
     }
+
     @GetMapping("/horarios/listar/{codiEmpr}")
     public ResponseEntity<Map<String, Object>> obtenerHorario(@PathVariable Integer codiEmpr) {
 
@@ -150,49 +162,145 @@ public class RRHHController {
     }
 
     @PostMapping("/horarios/agregar")
-    public ResponseEntity<Map<String, Object>> agregarHorario(@RequestBody Map<String, Object> requestBody) {
-
-        String nombHora = requestBody.get("nombHora").toString();
-        String cortHora = requestBody.get("cortHora").toString();
-        Integer usuacrea = Integer.parseInt(requestBody.get("usuacrea").toString());
-        Integer codiEmpr = Integer.parseInt(requestBody.get("codiEmpr").toString());
-
-        int nuevoId = service.agregarHorario(nombHora, cortHora,  usuacrea, codiEmpr);
+    public ResponseEntity<Map<String, Object>> agregarHorario(
+            @RequestBody Map<String, Object> requestBody) {
 
         Map<String, Object> response = new LinkedHashMap<>();
-        response.put("resultado", "ok");
-        response.put("mensaje", "Horario creado exitosamente.");
-        response.put("nuevoId", nuevoId);
 
-        return ResponseEntity.ok(response);
+        try {
+            String tipoHora = requestBody.get("tipoHora").toString()
+                    .trim().toUpperCase();
+
+            Integer usuacrea = Integer.parseInt(
+                    requestBody.get("usuacrea").toString());
+
+            Integer codiEmpr = Integer.parseInt(
+                    requestBody.get("codiEmpr").toString());
+
+            if (!List.of("M", "MT", "T", "N", "D", "F").contains(tipoHora)) {
+                response.put("resultado", "error");
+                response.put("mensaje", "Tipo de horario inválido.");
+                return ResponseEntity.badRequest().body(response);
+            }
+
+            int nuevoId = service.agregarHorario(
+                    tipoHora, tipoHora, usuacrea, codiEmpr);
+
+            response.put("resultado", "ok");
+            response.put("mensaje", "Horario creado exitosamente.");
+            response.put("nuevoId", nuevoId);
+
+            return ResponseEntity.ok(response);
+
+        } catch (Exception e) {
+            e.printStackTrace();
+
+            response.put("resultado", "error");
+            response.put("mensaje", "No se pudo registrar el horario.");
+            response.put("error_tecnico", e.getMessage());
+
+            return ResponseEntity.internalServerError().body(response);
+        }
+    }
+
+    @GetMapping("/horarios/siguiente-correlativo")
+    public ResponseEntity<Map<String, Object>> siguienteCorrelativo(
+            @RequestParam String tipo,
+            @RequestParam Integer codiEmpr) {
+
+        Map<String, Object> response = new LinkedHashMap<>();
+
+        try {
+            tipo = tipo.trim().toUpperCase();
+
+            if (!java.util.Arrays.asList(
+                    "M", "MT", "T", "N", "D", "F").contains(tipo)
+                    || codiEmpr == null || codiEmpr < 0) {
+
+                response.put("resultado", "error");
+                response.put("mensaje", "Tipo o empresa inválidos.");
+                return ResponseEntity.badRequest().body(response);
+            }
+
+            String siguiente = service.obtenerSiguienteCorrelativo(
+                    tipo, codiEmpr);
+
+            response.put("resultado", "ok");
+            response.put("cortHora", siguiente);
+
+            return ResponseEntity.ok(response);
+
+        } catch (Exception e) {
+            e.printStackTrace();
+
+            response.put("resultado", "error");
+            response.put("mensaje", "No se pudo consultar el correlativo.");
+            response.put("error_tecnico", e.getMessage());
+
+            return ResponseEntity.internalServerError().body(response);
+        }
     }
 
     @PutMapping("/horarios/editar/{codiHora}")
-    public ResponseEntity<Map<String, Object>> editarHorario(@PathVariable Integer codiHora, @RequestBody Map<String, Object> requestBody) {
-
-        String nombHora = requestBody.get("nombHora").toString();
-        String cortHora = requestBody.get("cortHora").toString();
-        Integer usuamodi = Integer.parseInt(requestBody.get("usuamodi").toString());
-        Integer codiEmpr = Integer.parseInt(requestBody.get("codiEmpr").toString());
-        Integer anulHora= Integer.parseInt(requestBody.get("anulHora").toString());
-
-        int codigo =service.editarHorario(codiHora, nombHora, cortHora, usuamodi,codiEmpr, anulHora);
+    public ResponseEntity<Map<String, Object>> editarHorario(
+            @PathVariable Integer codiHora,
+            @RequestBody Map<String, Object> requestBody) {
 
         Map<String, Object> response = new LinkedHashMap<>();
-        response.put("resultado", "ok");
-        response.put("codigo", codigo);
-        if(codigo>0)
-            response.put("mensaje", "Horario actualizado exitosamente.");
-        else if (codigo==0) {
-            response.put("mensaje", "No se encontro el horario.");
-        }else {
-            response.put("mensaje", "No se puede anular porque esta asignado");
+
+        try {
+            String nombHora = requestBody.get("nombHora").toString();
+            String cortHora = requestBody.get("cortHora").toString();
+
+            Integer usuamodi = Integer.parseInt(
+                    requestBody.get("usuamodi").toString());
+
+            Integer codiEmpr = 0;
+
+            Integer anulHora = Integer.parseInt(
+                    requestBody.get("anulHora").toString());
+
+            int codigo = service.editarHorario(
+                    codiHora,
+                    nombHora,
+                    cortHora,
+                    usuamodi,
+                    codiEmpr,
+                    anulHora
+            );
+
+            response.put("codigo", codigo);
+
+            if (codigo > 0) {
+                response.put("resultado", "ok");
+                response.put("mensaje",
+                        anulHora == 1
+                                ? "Horario anulado correctamente."
+                                : "Horario modificado correctamente.");
+
+            } else if (codigo == -1) {
+                response.put("resultado", "error");
+                response.put("mensaje",
+                        "No se puede anular porque el horario tiene trabajadores asignados.");
+
+            } else {
+                response.put("resultado", "error");
+                response.put("mensaje",
+                        "El horario no existe o no pudo actualizarse.");
+            }
+
+            return ResponseEntity.ok(response);
+
+        } catch (Exception e) {
+            e.printStackTrace();
+
+            response.put("resultado", "error");
+            response.put("mensaje", "Error al actualizar el horario.");
+            response.put("error_tecnico", e.getMessage());
+
+            return ResponseEntity.internalServerError().body(response);
         }
-
-
-        return ResponseEntity.ok(response);
     }
-
     /*====================== SECCIÓN DE GESTION DETALLE HORARIO ======================*/
 
     @GetMapping("/horarios/detalle/listar")
@@ -296,7 +404,7 @@ public class RRHHController {
         }
 
         List<Map<String, Object>> data =
-                service.listarProgramacionMensual(inicio, fin, codiGrup);
+                service.listarProgramacionMensual(inicio, fin, codiGrup, permisoAUXRH());
 
         response.put("data", data == null ? List.of() : data);
 
@@ -305,9 +413,9 @@ public class RRHHController {
 
 
     @GetMapping("/programacion/seleccionar")
-    public ResponseEntity<Map<String, Object>> seleccionarProgramacionPorPersona(@RequestParam Integer codiPersona, @RequestParam String inicio, @RequestParam String fin,@RequestParam Integer codiServ) {
+    public ResponseEntity<Map<String, Object>> seleccionarProgramacionPorPersona(@RequestParam Integer codiPersona, @RequestParam String inicio, @RequestParam String fin, @RequestParam Integer codiServ) {
 
-        List<Map<String, Object>> result = service.seleccionarProgramacionPorPersona(codiPersona, inicio, fin, codiServ);
+        List<Map<String, Object>> result = service.seleccionarProgramacionPorPersona(codiPersona, inicio, fin, codiServ, permisoAUXRH());
 
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("programacion", result);
@@ -327,8 +435,8 @@ public class RRHHController {
 
         try {
             Integer nuevoCodiHora = Integer.parseInt(requestBody.get("codiHora").toString());
-            Integer codiPers      = Integer.parseInt(requestBody.get("codiPers").toString());
-            String  fechProg      = requestBody.get("fechProg").toString(); // yyyy-MM-dd
+            Integer codiPers = Integer.parseInt(requestBody.get("codiPers").toString());
+            String fechProg = requestBody.get("fechProg").toString(); // yyyy-MM-dd
             Integer codiGrup = Integer.parseInt(requestBody.get("codiGrup").toString());
             Integer codiServ = Integer.parseInt(requestBody.get("codiServ").toString());
 
@@ -337,7 +445,7 @@ public class RRHHController {
                     codiPers,
                     fechProg,
                     codiGrup,
-                    codiServ
+                    codiServ, permisoAUXRH()
             );
 
             if (resultado > 0) {
@@ -348,14 +456,28 @@ public class RRHHController {
             } else if (resultado == 0) {
                 response.put("resultado", "error");
                 response.put("mensaje", "No se encontró la programación a modificar");
-                return ResponseEntity.ok(response);
 
-            } else { // resultado == -1
+            } else if (resultado == -1) {
                 response.put("resultado", "error");
                 response.put("mensaje",
-                        "No se puede modificar la programación porque el horario ya fue procesado");
-                return ResponseEntity.ok(response);
+                        "No se puede modificar porque el horario ya fue procesado");
+
+            } else if (resultado == -2) {
+                response.put("resultado", "error");
+                response.put("mensaje",
+                        "El horario seleccionado no está autorizado para este departamento");
+
+            } else if (resultado == -3) {
+                response.put("resultado", "error");
+                response.put("mensaje",
+                        "No se pudo identificar un departamento único para el grupo");
+
+            } else {
+                response.put("resultado", "error");
+                response.put("mensaje", "No se pudo modificar la programación");
             }
+
+            return ResponseEntity.ok(response);
 
         } catch (NumberFormatException e) {
             response.put("resultado", "error");
@@ -375,7 +497,6 @@ public class RRHHController {
     }
 
 
-
     @PostMapping("/programacion/agregar")
     public ResponseEntity<Map<String, Object>> agregarProgramacion(
             @RequestBody Map<String, Object> requestBody) {
@@ -383,20 +504,47 @@ public class RRHHController {
         Map<String, Object> response = new LinkedHashMap<>();
 
         try {
-            Integer codiPers = Integer.parseInt(requestBody.get("codiPers").toString());
+
+            Integer codiPers = Integer.parseInt(
+                    requestBody.get("codiPers").toString());
+
             String periodo = requestBody.get("periodo").toString();
-            Integer codiGrup = Integer.parseInt(requestBody.get("codiGrup").toString());
-            Integer codiServ = Integer.parseInt(requestBody.get("codiServ").toString());
 
-            int filas = service.agregarProgramacion(codiPers, periodo, codiGrup, codiServ);
+            Integer codiGrup = Integer.parseInt(
+                    requestBody.get("codiGrup").toString());
 
-            response.put("resultado", "ok");
+            Integer codiServ = Integer.parseInt(
+                    requestBody.get("codiServ").toString());
+
+            int filas = service.agregarProgramacion(
+                    codiPers,
+                    periodo,
+                    codiGrup,
+                    codiServ,
+                    permisoAUXRH()
+            );
+
             response.put("filas_insertadas", filas);
+
+            if (filas > 0) {
+
+                response.put("resultado", "ok");
+                response.put("mensaje",
+                        "Programación agregada exitosamente.");
+
+            } else {
+
+                response.put("resultado", "error");
+                response.put("mensaje",
+                        "No se insertaron nuevos días de programación.");
+
+            }
 
             return ResponseEntity.ok(response);
 
         } catch (Exception e) {
-            e.printStackTrace(); // 👈 REVISA ESTO EN LA CONSOLA
+
+            e.printStackTrace();
 
             response.put("resultado", "error");
             response.put("mensaje", e.getMessage());
@@ -414,11 +562,11 @@ public class RRHHController {
 
         try {
             Integer codiPers = Integer.parseInt(requestBody.get("codiPers").toString());
-            String periodo   = requestBody.get("periodo").toString();
+            String periodo = requestBody.get("periodo").toString();
             Integer codiGrup = Integer.parseInt(requestBody.get("codiGrup").toString());
             Integer codiServ = Integer.parseInt(requestBody.get("codiServ").toString());
 
-            int resultado = service.eliminarProgramacion(codiPers, periodo, codiGrup, codiServ);
+            int resultado = service.eliminarProgramacion(codiPers, periodo, codiGrup, codiServ, permisoAUXRH());
 
             if (resultado > 0) {
                 response.put("resultado", "ok");
@@ -457,7 +605,10 @@ public class RRHHController {
             Integer codiPers = Integer.parseInt(requestBody.get("codiPers").toString());
             String fechProg = requestBody.get("fechProg").toString();
 
-            int filas = service.eliminarProgramaciondia(codiPers, fechProg);
+            Integer permiso = permisoAUXRH();
+            Integer codiGrup = requestBody.get("codiGrup") == null ? null : Integer.valueOf(requestBody.get("codiGrup").toString());
+            Integer codiServ = requestBody.get("codiServ") == null ? null : Integer.valueOf(requestBody.get("codiServ").toString());
+            int filas = service.eliminarProgramaciondia(codiPers, fechProg, codiGrup, codiServ, permiso);
 
             response.put("resultado", filas > 0 ? "ok" : "sin_cambios");
             response.put("filas_afectadas", filas);
@@ -484,7 +635,7 @@ public class RRHHController {
             Integer codiProg = Integer.parseInt(requestBody.get("codiProg").toString());
             Integer usuaCerr = Integer.parseInt(requestBody.get("usuaCerr").toString());
 
-            int resultado = service.cerrarProgramacion(codiProg, usuaCerr);
+            int resultado = service.cerrarProgramacion(codiProg, usuaCerr, permisoAUXRH());
 
             response.put("resultado", resultado == 1 ? "ok" : "sin_cerrar");
 
@@ -500,6 +651,31 @@ public class RRHHController {
         }
     }
 
+    @PostMapping("/programacion/aperturarProgramacion")
+    public ResponseEntity<Map<String, Object>> aperturarProgramacion(
+            @RequestBody Map<String, Object> requestBody) {
+
+        Map<String, Object> response = new LinkedHashMap<>();
+
+        try {
+            Integer codiProg = Integer.parseInt(requestBody.get("codiProg").toString());
+            Integer usuaCerr = Integer.parseInt(requestBody.get("usuaCerr").toString());
+
+            int resultado = service.aperturarProgramacion(codiProg, usuaCerr, permisoAUXRH());
+
+            response.put("resultado", resultado == 1 ? "ok" : "sin_aperturar");
+
+            return ResponseEntity.ok(response);
+
+        } catch (Exception e) {
+
+            response.put("resultado", "error");
+            response.put("mensaje", "Error al aperturar la programación");
+            response.put("error_tecnico", e.getMessage());
+
+            return ResponseEntity.internalServerError().body(response);
+        }
+    }
 
     @PostMapping("/programacion/validaSolapaProgramacion")
     public ResponseEntity<Map<String, Object>> validaSolapaProgramacion(
@@ -513,9 +689,9 @@ public class RRHHController {
             Integer codiTurno = Integer.parseInt(requestBody.get("codiTurno").toString());
             Integer codiServ = Integer.parseInt(requestBody.get("codiServ").toString());
 
-            int resultado = service.validaSolapaProgramacion(codiTrab, fecha, codiTurno,codiServ);
+            int resultado = service.validaSolapaProgramacion(codiTrab, fecha, codiTurno, codiServ, permisoAUXRH());
 
-            response.put("resultado", resultado == 1 ? "solapa" : "ok");
+            response.put("resultado", resultado < 0 ? "error" : resultado == 1 ? "solapa" : "ok");
             response.put("valor", resultado); // 1 = solapa, 0 = no solapa
 
             return ResponseEntity.ok(response);
@@ -531,7 +707,6 @@ public class RRHHController {
     }
 
 
-
     @PostMapping("/programacion/listarCabecera")
     public ResponseEntity<Map<String, Object>> listarCabecera(
             @RequestBody Map<String, Object> requestBody) {
@@ -540,12 +715,12 @@ public class RRHHController {
 
         try {
             String codiMes = requestBody.get("codiMes").toString();
-            Boolean soloActivos   = Boolean.parseBoolean(requestBody.get("soloActivos").toString());
+            Boolean soloActivos = Boolean.parseBoolean(requestBody.get("soloActivos").toString());
 
-            List<Map<String, Object>> data = service.listarCabecera(codiMes, soloActivos);
+            List<Map<String, Object>> data = service.listarCabecera(codiMes, soloActivos, permisoAUXRH());
 
-            response.put("data", data); 
-            
+            response.put("data", data);
+
             return ResponseEntity.ok(response);
 
         } catch (Exception e) {
@@ -558,7 +733,7 @@ public class RRHHController {
             return ResponseEntity.internalServerError().body(response);
         }
     }
-    
+
     @PostMapping("/programacion/listarServiciosPorGrupo")
     public ResponseEntity<Map<String, Object>> listarServiciosPorGrupo(
             @RequestBody Map<String, Object> requestBody) {
@@ -568,10 +743,10 @@ public class RRHHController {
         try {
             Integer codiGrup = Integer.parseInt(requestBody.get("codiGrup").toString());
 
-            List<Map<String, Object>> data = service.listarServiciosPorGrupo(codiGrup);
+            List<Map<String, Object>> data = service.listarServiciosPorGrupo(codiGrup, permisoAUXRH());
 
-            response.put("data", data); 
-            
+            response.put("data", data);
+
             return ResponseEntity.ok(response);
 
         } catch (Exception e) {
@@ -584,7 +759,7 @@ public class RRHHController {
             return ResponseEntity.internalServerError().body(response);
         }
     }
-    
+
     @PostMapping("/programacion/agregarCabecera")
     public ResponseEntity<Map<String, Object>> agregarCabecera(
             @RequestBody Map<String, Object> requestBody) {
@@ -593,10 +768,10 @@ public class RRHHController {
 
         try {
             String codiMes = requestBody.get("codiMes").toString();
-            String listaServ   = requestBody.get("listaServ").toString();
+            String listaServ = requestBody.get("listaServ").toString();
             Integer usuaCrea = Integer.parseInt(requestBody.get("usuaCrea").toString());
 
-            int resultado = service.agregarCabecera(codiMes, listaServ, usuaCrea);
+            int resultado = service.agregarCabecera(codiMes, listaServ, usuaCrea, permisoAUXRH());
 
             if (resultado > 0) {
                 response.put("resultado", "ok");
@@ -624,8 +799,8 @@ public class RRHHController {
             return ResponseEntity.internalServerError().body(response);
         }
     }
-    
-    
+
+
     @PostMapping("/programacion/eliminarCabecera")
     public ResponseEntity<Map<String, Object>> eliminarCabecera(
             @RequestBody Map<String, Object> requestBody) {
@@ -634,9 +809,9 @@ public class RRHHController {
 
         try {
             Integer codiProg = Integer.parseInt(requestBody.get("codiProg").toString());
-            Integer usuaModi   = Integer.parseInt(requestBody.get("usuaModi").toString());
+            Integer usuaModi = Integer.parseInt(requestBody.get("usuaModi").toString());
 
-            int resultado = service.eliminarCabecera(codiProg, usuaModi);
+            int resultado = service.eliminarCabecera(codiProg, usuaModi, permisoAUXRH());
 
             if (resultado > 0) {
                 response.put("resultado", "ok");
@@ -664,7 +839,7 @@ public class RRHHController {
             return ResponseEntity.internalServerError().body(response);
         }
     }
-    
+
     // GET: http://localhost:8080/api/personal/listar
     @GetMapping("/personal/listar")
     public ResponseEntity<Map<String, Object>> listarPersonal() {
@@ -680,7 +855,6 @@ public class RRHHController {
 
         return ResponseEntity.ok(response);
     }
-
 
 
     // GET: http://localhost:8080/api/personal/seleccionar/123
@@ -709,12 +883,12 @@ public class RRHHController {
 
         try {
             Integer codiGrup = Integer.parseInt(requestBody.get("codiGrup").toString());
-            String fechProg  = requestBody.get("fechProg").toString();
+            String fechProg = requestBody.get("fechProg").toString();
             Integer codiServ = Integer.parseInt(requestBody.get("codiServ").toString());
             Integer codiPers = Integer.parseInt(requestBody.get("codiPers").toString());
-            Integer usuario  = Integer.parseInt(requestBody.get("usuario").toString());
+            Integer usuario = Integer.parseInt(requestBody.get("usuario").toString());
 
-            int resultado = service.ajusteCancelacion(codiGrup, fechProg, codiServ, codiPers, usuario);
+            int resultado = service.ajusteCancelacion(codiGrup, fechProg, codiServ, codiPers, usuario, permisoAUXRH());
 
             if (resultado == 1) {
                 response.put("resultado", "ok");
@@ -744,14 +918,14 @@ public class RRHHController {
 
         try {
             Integer codiGrup = Integer.parseInt(requestBody.get("codiGrup").toString());
-            String fechProg  = requestBody.get("fechProg").toString();
+            String fechProg = requestBody.get("fechProg").toString();
             Integer codiServA = Integer.parseInt(requestBody.get("codiServA").toString());
-            Integer persA    = Integer.parseInt(requestBody.get("persA").toString());
+            Integer persA = Integer.parseInt(requestBody.get("persA").toString());
             Integer codiServB = Integer.parseInt(requestBody.get("codiServB").toString());
-            Integer persB    = Integer.parseInt(requestBody.get("persB").toString());
-            Integer usuario  = Integer.parseInt(requestBody.get("usuario").toString());
+            Integer persB = Integer.parseInt(requestBody.get("persB").toString());
+            Integer usuario = Integer.parseInt(requestBody.get("usuario").toString());
 
-            int resultado = service.ajusteIntercambio(codiGrup, fechProg, codiServA, persA, codiServB,persB, usuario);
+            int resultado = service.ajusteIntercambio(codiGrup, fechProg, codiServA, persA, codiServB, persB, usuario, permisoAUXRH());
 
             if (resultado == 1) {
                 response.put("resultado", "ok");
@@ -771,12 +945,10 @@ public class RRHHController {
             } else if (resultado == -4) {
                 response.put("resultado", "error");
                 response.put("mensaje", "Persona A ya tiene ese turno en otro servicio (cruce).");
-            }else if (resultado == -5) {
+            } else if (resultado == -5) {
                 response.put("resultado", "error");
                 response.put("mensaje", "Persona B ya tiene ese turno en otro servicio (cruce).");
-            }
-
-            else {
+            } else {
                 response.put("resultado", "error");
                 response.put("mensaje", "No se pudo realizar el intercambio.");
             }
@@ -799,14 +971,14 @@ public class RRHHController {
         Map<String, Object> response = new LinkedHashMap<>();
 
         try {
-            Integer codiGrup   = Integer.parseInt(requestBody.get("codiGrup").toString());
-            String fechProg    = requestBody.get("fechProg").toString();
-            Integer codiServ   = Integer.parseInt(requestBody.get("codiServ").toString());
-            Integer persSale   = Integer.parseInt(requestBody.get("persSale").toString());
-            Integer persEntra  = Integer.parseInt(requestBody.get("persEntra").toString());
-            Integer usuario    = Integer.parseInt(requestBody.get("usuario").toString());
+            Integer codiGrup = Integer.parseInt(requestBody.get("codiGrup").toString());
+            String fechProg = requestBody.get("fechProg").toString();
+            Integer codiServ = Integer.parseInt(requestBody.get("codiServ").toString());
+            Integer persSale = Integer.parseInt(requestBody.get("persSale").toString());
+            Integer persEntra = Integer.parseInt(requestBody.get("persEntra").toString());
+            Integer usuario = Integer.parseInt(requestBody.get("usuario").toString());
 
-            int resultado = service.ajusteReemplazo(codiGrup, fechProg, codiServ, persSale, persEntra, usuario);
+            int resultado = service.ajusteReemplazo(codiGrup, fechProg, codiServ, persSale, persEntra, usuario, permisoAUXRH());
 
             if (resultado == 1) {
                 response.put("resultado", "ok");
@@ -820,7 +992,7 @@ public class RRHHController {
                 response.put("resultado", "error");
                 response.put("mensaje", "El reemplazante ya tiene turno en otro servicio/grupo a esa misma hora.");
 
-            }            else {
+            } else {
                 response.put("resultado", "error");
                 response.put("mensaje", "No se pudo realizar el reemplazo.");
             }
@@ -836,6 +1008,7 @@ public class RRHHController {
         }
     }
 
+
     @PostMapping("/programacion/ajuste/cambioHorario")
     public ResponseEntity<Map<String, Object>> ajusteCambioHorario(
             @RequestBody Map<String, Object> requestBody) {
@@ -843,44 +1016,109 @@ public class RRHHController {
         Map<String, Object> response = new LinkedHashMap<>();
 
         try {
-            Integer codiGrup      = Integer.parseInt(requestBody.get("codiGrup").toString());
-            String fechProg       = requestBody.get("fechProg").toString();
-            Integer codiServ      = Integer.parseInt(requestBody.get("codiServ").toString());
-            Integer codiPers      = Integer.parseInt(requestBody.get("codiPers").toString());
-            Integer codiHoraNueva = Integer.parseInt(requestBody.get("codiHoraNueva").toString());
-            Integer usuario       = Integer.parseInt(requestBody.get("usuario").toString());
+            Integer codiGrup = Integer.parseInt(
+                    requestBody.get("codiGrup").toString());
 
+            String fechProg = requestBody.get("fechProg").toString();
+
+            Integer codiServ = Integer.parseInt(
+                    requestBody.get("codiServ").toString());
+
+            Integer codiPers = Integer.parseInt(
+                    requestBody.get("codiPers").toString());
+
+            Integer codiHoraNueva = Integer.parseInt(
+                    requestBody.get("codiHoraNueva").toString());
+
+            Integer usuario = Integer.parseInt(
+                    requestBody.get("usuario").toString());
+
+            // Ejecutar el procedimiento almacenado
             int resultado = service.ajusteCambioHorario(
-                    codiGrup, fechProg, codiServ, codiPers, codiHoraNueva, usuario);
+                    codiGrup,
+                    fechProg,
+                    codiServ,
+                    codiPers,
+                    codiHoraNueva,
+                    usuario, permisoAUXRH()
+            );
 
+            // Interpretar el resultado del SP
             if (resultado == 1) {
-                response.put("resultado", "ok");
-                response.put("mensaje", "Cambio de horario realizado correctamente.");
 
-            }else if (resultado == -1) {
                 response.put("resultado", "ok");
-                response.put("mensaje", "Ya tiene ese mismo horario.");
+                response.put("mensaje",
+                        "Cambio de horario realizado correctamente.");
+
+            } else if (resultado == 0) {
+
+                response.put("resultado", "error");
+                response.put("mensaje",
+                        "No existe programación para el trabajador.");
+
+            } else if (resultado == -1) {
+
+                response.put("resultado", "error");
+                response.put("mensaje",
+                        "El trabajador ya tiene ese mismo horario.");
 
             } else if (resultado == -2) {
-                response.put("resultado", "ok");
-                response.put("mensaje", "El horario se cruza con otro turno en ese día");
+
+                response.put("resultado", "error");
+                response.put("mensaje",
+                        "El horario se cruza con otro turno en ese día.");
+
+            } else if (resultado == -3) {
+
+                response.put("resultado", "error");
+                response.put("mensaje",
+                        "El horario de destino no está permitido para esta operación.");
+
+            } else if (resultado == -4) {
+
+                // NUEVA VALIDACIÓN
+                response.put("resultado", "error");
+                response.put("mensaje",
+                        "El horario seleccionado no está autorizado para este departamento.");
+
+            } else if (resultado == -5) {
+
+                // NUEVA VALIDACIÓN
+                response.put("resultado", "error");
+                response.put("mensaje",
+                        "No se pudo identificar un departamento único para el grupo.");
 
             } else {
 
                 response.put("resultado", "error");
-                response.put("mensaje", "No se realizó el cambio (mismo turno o no existe programación).");
+                response.put("mensaje",
+                        "No se pudo realizar el cambio de horario.");
             }
 
             return ResponseEntity.ok(response);
 
-        } catch (Exception e) {
-            e.printStackTrace();
+        } catch (NumberFormatException e) {
+
             response.put("resultado", "error");
-            response.put("mensaje", "Error al cambiar el horario");
+            response.put("mensaje", "Formato numérico inválido.");
             response.put("error_tecnico", e.getMessage());
-            return ResponseEntity.internalServerError().body(response);
+
+            return ResponseEntity.badRequest().body(response);
+
+        } catch (Exception e) {
+
+            e.printStackTrace();
+
+            response.put("resultado", "error");
+            response.put("mensaje", "Error al cambiar el horario.");
+            response.put("error_tecnico", e.getMessage());
+
+            return ResponseEntity
+                    .status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(response);
         }
     }
+
 
     @PostMapping("/programacion/ajuste/cambioServicio")
     public ResponseEntity<Map<String, Object>> ajusteCambioServicio(
@@ -889,13 +1127,13 @@ public class RRHHController {
         Map<String, Object> response = new LinkedHashMap<>();
 
         try {
-            Integer codiGrup      = Integer.parseInt(requestBody.get("codiGrup").toString());
-            String fechProg       = requestBody.get("fechProg").toString();
-            Integer codiServBase  = Integer.parseInt(requestBody.get("codiServBase").toString());
-            Integer codiPersBase  = Integer.parseInt(requestBody.get("codiPersBase").toString());
-            Integer codiHoraBase  = Integer.parseInt(requestBody.get("codiHoraBase").toString());
+            Integer codiGrup = Integer.parseInt(requestBody.get("codiGrup").toString());
+            String fechProg = requestBody.get("fechProg").toString();
+            Integer codiServBase = Integer.parseInt(requestBody.get("codiServBase").toString());
+            Integer codiPersBase = Integer.parseInt(requestBody.get("codiPersBase").toString());
+            Integer codiHoraBase = Integer.parseInt(requestBody.get("codiHoraBase").toString());
             Integer codiServNuevo = Integer.parseInt(requestBody.get("codiServNuevo").toString());
-            Integer usuario       = Integer.parseInt(requestBody.get("usuario").toString());
+            Integer usuario = Integer.parseInt(requestBody.get("usuario").toString());
 
             int resultado = service.ajusteCambioServicio(
                     codiGrup,
@@ -904,24 +1142,22 @@ public class RRHHController {
                     codiPersBase,
                     codiHoraBase,
                     codiServNuevo,
-                    usuario
+                    usuario, permisoAUXRH()
             );
 
             if (resultado == 1) {
                 response.put("resultado", "ok");
                 response.put("mensaje", "Cambio de servicio realizado correctamente.");
 
-            }else if  (resultado == 2) {
+            } else if (resultado == -1) {
                 response.put("resultado", "ok");
-                response.put("mensaje", "El turno base no existe (ya fue movido antes)");
+                response.put("mensaje", "Servicio base sin horario");
 
-            }
-            else if  (resultado == 3) {
+            } else if (resultado == -2) {
                 response.put("resultado", "ok");
-                response.put("mensaje", "El servicio destino ya tiene horario asignado");
+                response.put("mensaje", "Servicio destino ya tiene horario");
 
-            }
-            else {
+            } else {
                 response.put("resultado", "error");
                 response.put("mensaje", "No se realizó el cambio de servicio.");
             }
@@ -946,9 +1182,20 @@ public class RRHHController {
         try {
             Integer codiPersBase = Integer.parseInt(requestBody.get("codiPersBase").toString());
             Integer codiServ = Integer.parseInt(requestBody.get("codiServ").toString());
+            String fechProg = requestBody.get("fechProg").toString();
+
+            Integer usecodAUXRH = permisoAUXRH();
+            Integer codiGrup = requestBody.get("codiGrup") == null
+                    ? null : Integer.valueOf(requestBody.get("codiGrup").toString());
+            if ((usecodAUXRH != null && codiGrup == null)
+                    || (codiGrup != null && codiGrup <= 0)) {
+                response.put("resultado", "error");
+                response.put("mensaje", "El grupo de programacion es obligatorio y debe ser valido.");
+                return ResponseEntity.badRequest().body(response);
+            }
 
             List<Map<String, Object>> data = service
-                    .listarAjustesHorarioPorPersonalYServicio(codiPersBase, codiServ);
+                    .listarAjustesHorarioPorPersonalYServicio(codiPersBase, codiServ, fechProg, usecodAUXRH, codiGrup);
 
             response.put("data", data);
 
@@ -969,10 +1216,51 @@ public class RRHHController {
 
 
     /*====================== SECCIÓN REPORTES DE ASISTENCIA ======================*/
-    // GET: /api/marcaciones/diarias?codiPers=60&fecha_ini=2026-01-02&fecha_fin=2026-01-02&codiGroup=2
-    @GetMapping("/marcaciones/diarias")
-    public ResponseEntity<Map<String, Object>> reporteDiario(@RequestParam int codiGrup,@RequestParam String fecha_ini,@RequestParam String fecha_fin,@RequestParam int reprocesar) {
-        List<Map<String, Object>> data=service.marcacionesDiarias(codiGrup, fecha_ini, fecha_fin, reprocesar );
+    // GET:
+// /api/marcaciones/validacion?codiGrup=2&fecha_ini=2026-01-01&fecha_fin=2026-01-31
+
+    // HISTORIAL: registra las inconsistencias originales solo cuando el día quedó validado.
+    @PostMapping("/marcaciones/validacion/guardar-historial")
+    public ResponseEntity<Map<String, Object>> guardarHistorialValidacion(
+            @RequestBody Map<String, Object> request) {
+        Map<String, Object> respuesta = new LinkedHashMap<>();
+        try {
+            int grupo = Integer.parseInt(request.get("codiGrup").toString());
+            int persona = Integer.parseInt(request.get("codiPers").toString());
+            String fecha = request.get("fechProg").toString();
+            Integer usuario = request.get("usuavalida") == null ? null
+                    : Integer.valueOf(request.get("usuavalida").toString());
+            @SuppressWarnings("unchecked")
+            List<Map<String, Object>> filas = (List<Map<String, Object>>) request.get("filas");
+            Map<String, Object> resultado = service.guardarHistorialValidacion(grupo, persona, fecha, filas, usuario);
+            respuesta.put("resultado", "ok");
+            respuesta.put("data", resultado);
+            return ResponseEntity.ok(respuesta);
+        } catch (IllegalStateException e) {
+            // Aun faltan marcaciones: se guardaron las marcaciones, pero no el historial.
+            respuesta.put("resultado", "pendiente");
+            respuesta.put("mensaje", e.getMessage());
+            return ResponseEntity.ok(respuesta);
+        } catch (IllegalArgumentException e) {
+            respuesta.put("resultado", "error");
+            respuesta.put("mensaje", e.getMessage());
+            return ResponseEntity.badRequest().body(respuesta);
+        } catch (Exception e) {
+            e.printStackTrace();
+            respuesta.put("resultado", "error");
+            respuesta.put("mensaje", "No se pudo guardar el historial de validacion.");
+            return ResponseEntity.internalServerError().body(respuesta);
+        }
+    }
+
+    @GetMapping("/marcaciones/validacion")
+    public ResponseEntity<Map<String, Object>> validacionMarcaciones(
+            @RequestParam int codiGrup,
+            @RequestParam String fecha_ini,
+            @RequestParam String fecha_fin) {
+
+        List<Map<String, Object>> data =
+                service.validacionMarcacionesVsTurnos(codiGrup, fecha_ini, fecha_fin);
 
         Map<String, Object> response = new LinkedHashMap<>();
         response.put("resultado", "ok");
@@ -980,10 +1268,23 @@ public class RRHHController {
 
         return ResponseEntity.ok(response);
     }
+
+    // GET: /api/marcaciones/diarias?codiPers=60&fecha_ini=2026-01-02&fecha_fin=2026-01-02&codiGroup=2
+    @GetMapping("/marcaciones/diarias")
+    public ResponseEntity<Map<String, Object>> reporteDiario(@RequestParam int codiGrup, @RequestParam String fecha_ini, @RequestParam String fecha_fin, @RequestParam int reprocesar) {
+        List<Map<String, Object>> data = service.marcacionesDiarias(codiGrup, fecha_ini, fecha_fin, reprocesar);
+
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("resultado", "ok");
+        response.put("data", data);
+
+        return ResponseEntity.ok(response);
+    }
+
     // GET: /api/marcaciones/diarias?codiPers=60&fecha_ini=2026-01-02&fecha_fin=2026-01-02&codiGroup=2
     @GetMapping("/marcaciones/diariasXMes")
-    public ResponseEntity<Map<String, Object>> reporteDiarioXMes(@RequestParam int codiGrup,@RequestParam String fecha_ini,@RequestParam String fecha_fin,@RequestParam int reprocesar) {
-        List<Map<String, Object>> data=service.marcacionesDiariasXMes(codiGrup, fecha_ini, fecha_fin, reprocesar );
+    public ResponseEntity<Map<String, Object>> reporteDiarioXMes(@RequestParam int codiGrup, @RequestParam String fecha_ini, @RequestParam String fecha_fin, @RequestParam int reprocesar) {
+        List<Map<String, Object>> data = service.marcacionesDiariasXMes(codiGrup, fecha_ini, fecha_fin, reprocesar);
 
         Map<String, Object> response = new LinkedHashMap<>();
         response.put("resultado", "ok");
@@ -1000,7 +1301,7 @@ public class RRHHController {
 
         try {
             Integer codiPers = Integer.parseInt(requestBody.get("codiPers").toString());
-            String  fechProg = requestBody.get("fechProg").toString();
+            String fechProg = requestBody.get("fechProg").toString();
             Integer codiTurn = Integer.parseInt(requestBody.get("codiTurn").toString());
 
             service.reprocesarMarcacionPorTurno(
@@ -1028,13 +1329,9 @@ public class RRHHController {
     }
 
 
-
-
-
-
     // GET: /api/reportes/asistencia/mensual?inicio=2025-12-01&fin=2025-12-31&codiGrup=1
     @GetMapping("/reportes/asistencia/mensual")
-    public ResponseEntity<Map<String, Object>> reporteMensual(@RequestParam String inicio, @RequestParam String fin, @RequestParam int codiGrup ) {
+    public ResponseEntity<Map<String, Object>> reporteMensual(@RequestParam String inicio, @RequestParam String fin, @RequestParam int codiGrup) {
 
         List<Map<String, Object>> data = service.reporteAsistenciaMensual(inicio, fin, codiGrup);
 
@@ -1087,6 +1384,7 @@ public class RRHHController {
 
         return ResponseEntity.ok(response);
     }
+
     @PutMapping("/programacion/modificarMarcaciones")
     public ResponseEntity<Map<String, Object>> modificarMarcaciones(
             @RequestBody Map<String, Object> requestBody) {
@@ -1096,10 +1394,10 @@ public class RRHHController {
         try {
 
             Integer codiPers = Integer.parseInt(requestBody.get("codiPers").toString());
-            String  fechProg = requestBody.get("fechProg").toString(); // yyyy-MM-dd
+            String fechProg = requestBody.get("fechProg").toString(); // yyyy-MM-dd
             Integer codiServ = Integer.parseInt(requestBody.get("codiServ").toString());
             Integer codiTurn = Integer.parseInt(requestBody.get("codiTurn").toString());
-            String  tipo     = requestBody.get("tipo").toString();
+            String tipo = requestBody.get("tipo").toString();
             Integer codiTipoObsv = Integer.parseInt(requestBody.get("codiTipoObsv").toString());
             Integer codiUsua = Integer.parseInt(requestBody.get("codiUsua").toString());
 
@@ -1203,6 +1501,1188 @@ public class RRHHController {
         return ResponseEntity.ok(response);
     }
 
+    /*====================== SECCIÓN PROGRAMACION DE ACTIVIDADES  ======================*/
 
+    @GetMapping("/programacion/actividad/listarPersonal")
+    public Map<String, Object> listarPersonal(
+            @RequestParam Integer codiGrup,
+            @RequestParam String fecha) {
+
+        Map<String, Object> response = new HashMap<>();
+
+        try {
+
+            List<Map<String, Object>> lista =
+                    service.listarPersonalActividades(codiGrup, fecha);
+
+            response.put("resultado", "ok");
+            response.put("data", lista);
+
+        } catch (Exception e) {
+
+            response.put("resultado", "error");
+            response.put("mensaje", "Error al listar personal");
+            response.put("error_tecnico", e.getMessage());
+        }
+
+        return response;
+    }
+
+    // ==============================
+    // AGREGAR PROGRAMACIÓN ACTIVIDAD
+    // ==============================
+    @PostMapping("/programacion/actividad/agregar")
+    public Map<String, Object> agregarActividad(
+            @RequestParam Integer codiGrup,
+            @RequestParam String fechProg,
+            @RequestParam Integer codiPers,
+            @RequestParam Integer usuaCrea) {
+
+        Map<String, Object> response = new HashMap<>();
+
+        try {
+
+            int resultado = service.agregarProgramacionActividad(
+                    codiGrup,
+                    fechProg,
+                    codiPers,
+                    usuaCrea
+            );
+
+            if (resultado == 1) {
+                response.put("resultado", "ok");
+                response.put("mensaje", "Programación generada correctamente");
+                response.put("filas_afectadas", resultado);
+            } else {
+                response.put("resultado", "error");
+                response.put("mensaje", "Error al generar programación");
+
+            }
+
+        } catch (Exception e) {
+
+            response.put("resultado", "error");
+            response.put("mensaje", "Error al generar programación");
+            response.put("error_tecnico", e.getMessage());
+        }
+
+        return response;
+    }
+
+    @GetMapping("/programacion/actividad/listar")
+    public Map<String, Object> listarProgramacionActividadHoras(
+            @RequestParam Integer codiGrup,
+            @RequestParam String fecha) {
+
+        Map<String, Object> response = new HashMap<>();
+
+        try {
+
+            List<Map<String, Object>> lista =
+                    service.listarProgramacionActividadHoras(codiGrup, fecha);
+
+            response.put("resultado", "ok");
+            response.put("data", lista);
+
+        } catch (Exception e) {
+
+            response.put("resultado", "error");
+            response.put("mensaje", "Error al listar personal");
+            response.put("error_tecnico", e.getMessage());
+        }
+
+        return response;
+    }
+
+    @PutMapping("/programacion/actividad/modificar")
+    public ResponseEntity<?> modificarProgramacionActividad(
+            @RequestParam Integer codiGrup,
+            @RequestParam Integer codiPers,
+            @RequestParam String fechProg,
+            @RequestParam Integer hora,
+            @RequestParam Integer codiServicio,
+            @RequestParam Integer usuaModi) {
+
+        try {
+
+            service.modificarProgramacionActividad(
+                    codiGrup,
+                    codiPers,
+                    fechProg,
+                    hora,
+                    codiServicio,
+                    usuaModi
+            );
+
+            return ResponseEntity.ok().body(
+                    Map.of(
+                            "codigo", 1,
+                            "mensaje", "Programación modificada correctamente."
+                    )
+            );
+
+        } catch (Exception e) {
+
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(
+                    Map.of(
+                            "codigo", 0,
+                            "mensaje", e.getMessage()
+                    )
+            );
+        }
+    }
+
+    // ================================
+    // ELIMINAR
+    // ================================
+    @DeleteMapping("/programacion/actividad/eliminar")
+    public ResponseEntity<?> eliminarProgramacionActividad(
+            @RequestParam Integer codiGrup,
+            @RequestParam String fechProg,
+            @RequestParam Integer codiPers) {
+
+        try {
+
+            service.eliminarProgramacionActividad(
+                    codiGrup,
+                    fechProg,
+                    codiPers
+            );
+
+            return ResponseEntity.ok().body(
+                    Map.of(
+                            "codigo", 1,
+                            "mensaje", "Programación eliminada correctamente."
+                    )
+            );
+
+        } catch (Exception e) {
+
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(
+                    Map.of(
+                            "codigo", 0,
+                            "mensaje", "Error interno del servidor."
+                    )
+            );
+        }
+    }
+
+    /*====================== SECCIÓN AJUSTE DE MARCACION  ======================*/
+
+    @PostMapping("/marcacion/agregar")
+    public ResponseEntity<Map<String, Object>> agregarMarcacion(
+            @RequestBody Map<String, Object> requestBody) {
+
+        Map<String, Object> response = new LinkedHashMap<>();
+
+        try {
+            Integer empId = Integer.parseInt(requestBody.get("emp_id").toString());
+            String fecha = requestBody.get("fecha").toString();
+            String hora = requestBody.get("hora").toString();
+            Integer tipomarc = Integer.parseInt(requestBody.get("tipomarc").toString());
+            String usuacrea = requestBody.get("usuacrea").toString();
+
+            int resultado = service.agregarMarcacion(empId, fecha, hora, tipomarc, usuacrea);
+
+            if (resultado > 0) {
+                response.put("resultado", "ok");
+                response.put("mensaje", "Marcación registrada correctamente.");
+                response.put("id_generado", resultado);
+
+            } else {
+                response.put("resultado", "error");
+                response.put("mensaje", "No se pudo registrar la marcación.");
+            }
+
+            return ResponseEntity.ok(response);
+
+        } catch (Exception e) {
+            e.printStackTrace();
+
+            response.put("resultado", "error");
+            response.put("mensaje", "Error al registrar la marcación");
+            response.put("error_tecnico", e.getMessage());
+
+            return ResponseEntity.internalServerError().body(response);
+        }
+    }
+
+    @PostMapping("/marcacion/modificar")
+    public ResponseEntity<Map<String, Object>> modificarMarcacion(
+            @RequestBody Map<String, Object> requestBody) {
+
+        Map<String, Object> response = new LinkedHashMap<>();
+
+        try {
+            Integer id = Integer.parseInt(requestBody.get("id").toString());
+            Integer tipomarc = Integer.parseInt(requestBody.get("tipomarc").toString());
+            String usuacrea = requestBody.get("usuacrea").toString();
+
+            int resultado = service.modificarMarcacion(id, tipomarc, usuacrea);
+
+            if (resultado > 0) {
+                response.put("resultado", "ok");
+                response.put("mensaje", "Marcación modificada correctamente.");
+                response.put("id_generado", resultado);
+
+            } else {
+                response.put("resultado", "error");
+                response.put("mensaje", "No se pudo modificar la marcación.");
+            }
+
+            return ResponseEntity.ok(response);
+
+        } catch (Exception e) {
+            e.printStackTrace();
+
+            response.put("resultado", "error");
+            response.put("mensaje", "Error al registrar la marcación");
+            response.put("error_tecnico", e.getMessage());
+
+            return ResponseEntity.internalServerError().body(response);
+        }
+    }
+
+    @PostMapping("/marcacion/eliminar")
+    public ResponseEntity<Map<String, Object>> eliminarMarcacion(
+            @RequestBody Map<String, Object> requestBody) {
+
+        Map<String, Object> response = new LinkedHashMap<>();
+
+        try {
+            Integer idMarcacion = Integer.parseInt(requestBody.get("idMarcacion").toString());
+
+            int resultado = service.eliminarMarcacion(idMarcacion);
+
+            if (resultado > 0) {
+                response.put("resultado", "ok");
+                response.put("mensaje", "Marcación anulada correctamente.");
+
+            } else {
+                response.put("resultado", "error");
+                response.put("mensaje", "La marcación no existe o ya fue anulada.");
+            }
+
+            return ResponseEntity.ok(response);
+
+        } catch (Exception e) {
+            e.printStackTrace();
+
+            response.put("resultado", "error");
+            response.put("mensaje", "Error al eliminar la marcación");
+            response.put("error_tecnico", e.getMessage());
+
+            return ResponseEntity.internalServerError().body(response);
+        }
+    }
+
+    @PostMapping("/marcacion/registrar-falta")
+    public ResponseEntity<Map<String, Object>> registrarFalta(
+            @RequestBody Map<String, Object> requestBody) {
+
+        Map<String, Object> response = new LinkedHashMap<>();
+
+        try {
+            Integer codiGrup = Integer.parseInt(requestBody.get("codiGrup").toString());
+            String fechProg = requestBody.get("fechProg").toString();
+            Integer codiServ = Integer.parseInt(requestBody.get("codiServ").toString());
+            Integer codiPers = Integer.parseInt(requestBody.get("codiPers").toString());
+            String codiHora = requestBody.get("codiHora").toString();
+            Integer usuacrea = Integer.parseInt(requestBody.get("usuacrea").toString());
+
+            String tipoFalta = requestBody.get("tipoFalta").toString();
+
+            // 🔹 NUEVO (puede ser null)
+            String glosa = requestBody.get("glosa") != null
+                    ? requestBody.get("glosa").toString()
+                    : null;
+
+            int resultado = service.agregarMarcacionFalta(
+                    codiGrup,
+                    fechProg,
+                    codiServ,
+                    codiPers,
+                    codiHora,
+                    usuacrea,
+                    tipoFalta,
+                    glosa
+            );
+
+            if (resultado == -1) {
+                response.put("resultado", "duplicado");
+                response.put("mensaje", "La falta ya fue registrada.");
+            } else if (resultado == -2) {
+                response.put("resultado", "error");
+                response.put("mensaje", "Tipo de falta inválido.");
+            } else if (resultado > 0) {
+                response.put("resultado", "ok");
+                response.put("mensaje", "Falta registrada correctamente.");
+                response.put("id_generado", resultado);
+            } else {
+                response.put("resultado", "error");
+                response.put("mensaje", "No se pudo registrar.");
+            }
+
+            return ResponseEntity.ok(response);
+
+        } catch (Exception e) {
+            e.printStackTrace();
+
+            response.put("resultado", "error");
+            response.put("mensaje", "Error al registrar la falta");
+            response.put("error_tecnico", e.getMessage());
+
+            return ResponseEntity.internalServerError().body(response);
+        }
+    }
+
+    @PostMapping("/marcacion/eliminar-falta")
+    public ResponseEntity<Map<String, Object>> eliminarFalta(
+            @RequestBody Map<String, Object> requestBody) {
+
+        Map<String, Object> response = new LinkedHashMap<>();
+
+        try {
+            Integer codiGrup = Integer.parseInt(requestBody.get("codiGrup").toString());
+            String fechProg = requestBody.get("fechProg").toString();
+            Integer codiServ = Integer.parseInt(requestBody.get("codiServ").toString());
+            Integer codiPers = Integer.parseInt(requestBody.get("codiPers").toString());
+
+            int resultado = service.eliminarMarcacionFalta(
+                    codiGrup,
+                    fechProg,
+                    codiServ,
+                    codiPers
+            );
+
+            if (resultado == -1) {
+                response.put("resultado", "no_existe");
+                response.put("mensaje", "No existe la falta a eliminar.");
+            } else if (resultado == 1) {
+                response.put("resultado", "ok");
+                response.put("mensaje", "Falta eliminada correctamente.");
+            } else {
+                response.put("resultado", "error");
+                response.put("mensaje", "No se pudo eliminar.");
+            }
+
+            return ResponseEntity.ok(response);
+
+        } catch (Exception e) {
+            e.printStackTrace();
+
+            response.put("resultado", "error");
+            response.put("mensaje", "Error al eliminar la falta");
+            response.put("error_tecnico", e.getMessage());
+
+            return ResponseEntity.internalServerError().body(response);
+        }
+    }
+
+    @GetMapping("/marcaciones/reporte")
+    public ResponseEntity<Map<String, Object>> obtenerMarcacionesReporte(
+            @RequestParam String fechaInicio,
+            @RequestParam String fechaFin) {
+
+        Map<String, Object> response = new LinkedHashMap<>();
+
+        try {
+            List<Map<String, Object>> result = service.obtenerMarcacionesReporte(fechaInicio, fechaFin);
+
+            Map<String, Object> data = new LinkedHashMap<>();
+            data.put("marcaciones", result);
+
+            response.put("resultado", "ok");
+            response.put("data", data);
+
+            return ResponseEntity.ok(response);
+
+        } catch (Exception e) {
+            e.printStackTrace();
+
+            response.put("resultado", "error");
+            response.put("mensaje", "Error al obtener reporte de marcaciones");
+            response.put("error_tecnico", e.getMessage());
+            response.put("causa_raiz", e.getCause() != null ? e.getCause().toString() : "Desconocida");
+
+            return ResponseEntity.internalServerError().body(response);
+        }
+    }
+
+    @GetMapping("/horario-extraordinario/personal/{codiDepa}")
+    public ResponseEntity<Map<String, Object>> listarPersonalExtraordinario(
+            @PathVariable Integer codiDepa) {
+
+        List<Map<String, Object>> personal =
+                service.listarPersonalExtraordinario(codiDepa);
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("personal", personal);
+
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("resultado", "ok");
+        response.put("data", data);
+
+        return ResponseEntity.ok(response);
+    }
+
+
+    /*====================== HORARIOS EXTRAORDINARIOS ======================*/
+
+    @GetMapping("/horario-extraordinario/listar")
+    public ResponseEntity<Map<String, Object>> listarHorariosExtraordinarios(
+            @RequestParam(required = false) Integer codiPers,
+            @RequestParam(required = false) String fecha,
+            @RequestParam(defaultValue = "false") boolean incluirAnulados) {
+        try {
+            java.time.LocalDate fechaConsulta = fecha == null || fecha.isBlank()
+                    ? null : java.time.LocalDate.parse(fecha);
+            List<Map<String, Object>> registros = service.listarHorariosExtraordinarios(
+                    codiPers, fechaConsulta, incluirAnulados);
+            Map<String, Object> data = new LinkedHashMap<>();
+            data.put("horarios", registros);
+            return respuestaHorarioExtraordinario("Horarios consultados.", data);
+        } catch (IllegalArgumentException e) {
+            return errorHorarioExtraordinario(HttpStatus.BAD_REQUEST, "Fecha inválida. Use yyyy-MM-dd.");
+        } catch (Exception e) {
+            return errorHorarioExtraordinario(HttpStatus.INTERNAL_SERVER_ERROR, "No se pudo listar los horarios extraordinarios.");
+        }
+    }
+
+    @PostMapping("/horario-extraordinario/guardar")
+    public ResponseEntity<Map<String, Object>> guardarHorarioExtraordinario(
+            @RequestBody Map<String, Object> body) {
+        try {
+            Map<String, Object> registro = service.guardarHorarioExtraordinario(
+                    enteroHorario(body, "codiDepa"), enteroHorario(body, "codiServ"),
+                    enteroHorario(body, "codiPers"), fechaHorario(body),
+                    horaHorario(body, "horaIgr"), horaHorario(body, "horaSal"),
+                    enteroHorario(body, "usuacrea"));
+            return respuestaHorarioExtraordinario("Horario extraordinario registrado correctamente.", registro);
+        } catch (IllegalArgumentException e) {
+            return errorHorarioExtraordinario(HttpStatus.BAD_REQUEST, e.getMessage());
+        } catch (org.springframework.dao.DataAccessException e) {
+            return errorHorarioExtraordinario(HttpStatus.CONFLICT, mensajeBaseDatosHorario(e));
+        } catch (Exception e) {
+            return errorHorarioExtraordinario(HttpStatus.INTERNAL_SERVER_ERROR, "No se pudo guardar el horario extraordinario.");
+        }
+    }
+
+    @PutMapping("/horario-extraordinario/editar/{id}")
+    public ResponseEntity<Map<String, Object>> editarHorarioExtraordinario(
+            @PathVariable Integer id, @RequestBody Map<String, Object> body) {
+        try {
+            Map<String, Object> registro = service.editarHorarioExtraordinario(
+                    id, enteroHorario(body, "codiDepa"), enteroHorario(body, "codiServ"),
+                    enteroHorario(body, "codiPers"), fechaHorario(body),
+                    horaHorario(body, "horaIgr"), horaHorario(body, "horaSal"),
+                    enteroHorario(body, "usuamodi"));
+            return respuestaHorarioExtraordinario("Horario extraordinario modificado correctamente.", registro);
+        } catch (IllegalArgumentException e) {
+            return errorHorarioExtraordinario(HttpStatus.BAD_REQUEST, e.getMessage());
+        } catch (org.springframework.dao.DataAccessException e) {
+            return errorHorarioExtraordinario(HttpStatus.CONFLICT, mensajeBaseDatosHorario(e));
+        } catch (Exception e) {
+            return errorHorarioExtraordinario(HttpStatus.INTERNAL_SERVER_ERROR, "No se pudo editar el horario extraordinario.");
+        }
+    }
+
+    @PutMapping("/horario-extraordinario/anular/{id}")
+    public ResponseEntity<Map<String, Object>> anularHorarioExtraordinario(
+            @PathVariable Integer id, @RequestBody Map<String, Object> body) {
+        try {
+            Map<String, Object> registro = service.anularHorarioExtraordinario(
+                    id, enteroHorario(body, "usuamodi"));
+            return respuestaHorarioExtraordinario("Horario extraordinario anulado correctamente.", registro);
+        } catch (IllegalArgumentException e) {
+            return errorHorarioExtraordinario(HttpStatus.BAD_REQUEST, e.getMessage());
+        } catch (org.springframework.dao.DataAccessException e) {
+            return errorHorarioExtraordinario(HttpStatus.CONFLICT, mensajeBaseDatosHorario(e));
+        } catch (Exception e) {
+            return errorHorarioExtraordinario(HttpStatus.INTERNAL_SERVER_ERROR, "No se pudo anular el horario extraordinario.");
+        }
+    }
+
+    private Integer enteroHorario(Map<String, Object> body, String campo) {
+        Object valor = body.get(campo);
+        if (valor == null || valor.toString().trim().isEmpty()) {
+            throw new IllegalArgumentException("El campo " + campo + " es obligatorio.");
+        }
+        try {
+            return Integer.valueOf(valor.toString().trim());
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("El campo " + campo + " debe ser numérico.");
+        }
+    }
+
+    private java.time.LocalDate fechaHorario(Map<String, Object> body) {
+        Object valor = body.get("fechHoraextr");
+        if (valor == null) throw new IllegalArgumentException("La fecha es obligatoria.");
+        try {
+            return java.time.LocalDate.parse(valor.toString());
+        } catch (java.time.format.DateTimeParseException e) {
+            throw new IllegalArgumentException("Fecha inválida. Use yyyy-MM-dd.");
+        }
+    }
+
+    private java.time.LocalTime horaHorario(Map<String, Object> body, String campo) {
+        Object valor = body.get(campo);
+        if (valor == null) throw new IllegalArgumentException("El campo " + campo + " es obligatorio.");
+        try {
+            return java.time.LocalTime.parse(valor.toString());
+        } catch (java.time.format.DateTimeParseException e) {
+            throw new IllegalArgumentException("Hora inválida para " + campo + ". Use HH:mm o HH:mm:ss.");
+        }
+    }
+
+    private String mensajeBaseDatosHorario(org.springframework.dao.DataAccessException e) {
+        Throwable causa = e.getMostSpecificCause();
+        String mensaje = causa == null ? null : causa.getMessage();
+        return mensaje == null || mensaje.isBlank() ? "La operación fue rechazada por SQL Server." : mensaje;
+    }
+
+    private ResponseEntity<Map<String, Object>> respuestaHorarioExtraordinario(
+            String mensaje, Object datos) {
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("resultado", "ok");
+        r.put("mensaje", mensaje);
+        r.put("data", datos);
+        return ResponseEntity.ok(r);
+    }
+
+    private ResponseEntity<Map<String, Object>> errorHorarioExtraordinario(
+            HttpStatus estado, String mensaje) {
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("resultado", "error");
+        r.put("mensaje", mensaje);
+        return ResponseEntity.status(estado).body(r);
+    }
+
+
+    @GetMapping("/horario-extraordinario/programacion-dia")
+    public ResponseEntity<Map<String, Object>> listarProgramacionDiaExtraordinario(
+            @RequestParam String fecha,
+            @RequestParam Integer codiServ) {
+
+        List<Map<String, Object>> programacion =
+                service.listarProgramacionDiaExtraordinario(
+                        fecha, codiServ
+                );
+
+        Map<String, Object> respuesta = new LinkedHashMap<>();
+        respuesta.put("resultado", "ok");
+        respuesta.put("data", programacion);
+
+        return ResponseEntity.ok(respuesta);
+    }
+
+
+    @PostMapping("/asistencia-procesada/guardar")
+    public ResponseEntity<Map<String, Object>> guardarAsistenciaProcesada(@RequestBody Map<String, Object> body) {
+        Map<String, Object> respuesta = new LinkedHashMap<>();
+        respuesta.put("resultado", "error");
+        respuesta.put("mensaje", "Utilice Guardar general en la pantalla actualizada.");
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(respuesta);
+    }
+
+
+    /* ========== ASISTENCIA PROCESADA ========== */
+
+    @GetMapping("/asistencia-procesada/obtener")
+    public ResponseEntity<Map<String, Object>> obtenerAsistenciaProcesada(
+            @RequestParam int codiGrup,
+            @RequestParam String fechProc) {
+
+        List<Map<String, Object>> filas =
+                service.obtenerAsistenciaProcesada(codiGrup, fechProc);
+
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("resultado", "ok");
+        response.put("existe", !filas.isEmpty());
+        response.put("estadoProc",
+                filas.isEmpty() ? null : filas.get(0).get("estadoProc"));
+        response.put("codiAsisProc",
+                filas.isEmpty() ? null : filas.get(0).get("codiAsisProc"));
+        response.put("tratamientoPorTurno",
+                filas.isEmpty() ? null : filas.get(0).get("tratamientoPorTurno"));
+        response.put("data", filas);
+
+        return ResponseEntity.ok(response);
+    }
+
+    @PostMapping("/asistencia-procesada/inicializar")
+    public ResponseEntity<Map<String, Object>> inicializarAsistenciaProcesada(@RequestBody Map<String, Object> body) {
+        Map<String, Object> respuesta = new LinkedHashMap<>();
+        respuesta.put("resultado", "error");
+        respuesta.put("mensaje", "El guardado individual fue reemplazado por Guardar general. Recargue la pantalla.");
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(respuesta);
+    }
+
+    @PostMapping("/asistencia-procesada/aprobar")
+    public ResponseEntity<Map<String, Object>> aprobarAsistenciaProcesada(@RequestBody Map<String, Object> body) {
+        Map<String, Object> respuesta = new LinkedHashMap<>();
+        respuesta.put("resultado", "error");
+        respuesta.put("mensaje", "El guardado individual fue reemplazado por Guardar general. Recargue la pantalla.");
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(respuesta);
+    }
+
+    @PostMapping("/asistencia-procesada/finalizar")
+    public ResponseEntity<Map<String, Object>> finalizarAsistenciaProcesada(@RequestBody Map<String, Object> body) {
+        Map<String, Object> respuesta = new LinkedHashMap<>();
+        respuesta.put("resultado", "error");
+        respuesta.put("mensaje", "El guardado individual fue reemplazado por Guardar general. Recargue la pantalla.");
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(respuesta);
+    }
+
+
+    // Se invoca únicamente cuando la validación general no devuelve pendientes.
+    // El SP vuelve a comprobar todas las reglas en servidor antes de insertar.
+    @PostMapping("/marcaciones/validacion/consolidar")
+    public ResponseEntity<Map<String, Object>> consolidarProgramacionValidada(
+            @RequestBody Map<String, Object> request) {
+        Map<String, Object> respuesta = new LinkedHashMap<>();
+        try {
+            int grupo = Integer.parseInt(request.get("codiGrup").toString());
+            String fecha = request.get("fechProg").toString();
+            Integer usuario = request.get("usuavalida") == null ? null
+                    : Integer.valueOf(request.get("usuavalida").toString());
+            Map<String, Object> datos = service.consolidarProgramacion(grupo, fecha, usuario);
+            respuesta.put("resultado", "ok");
+            respuesta.put("data", datos);
+            return ResponseEntity.ok(respuesta);
+        } catch (IllegalArgumentException | java.time.DateTimeException | NullPointerException e) {
+            respuesta.put("resultado", "error");
+            respuesta.put("mensaje", "Grupo, fecha o usuario inválido.");
+            return ResponseEntity.badRequest().body(respuesta);
+        } catch (org.springframework.dao.DataAccessException e) {
+            Throwable causa = e;
+            while (causa != null) {
+                if (causa instanceof java.sql.SQLException) {
+                    java.sql.SQLException sql = (java.sql.SQLException) causa;
+                    int codigo = sql.getErrorCode();
+                    if (codigo == 51002) {
+                        respuesta.put("resultado", "sin_turnos");
+                        respuesta.put("codigo", 51002);
+                        respuesta.put("mensaje", "No existen horarios programados para el grupo y la fecha seleccionados.");
+                        return ResponseEntity.ok(respuesta);
+                    }
+                    if (codigo == 51003 || codigo == 51005) {
+                        respuesta.put("resultado", "pendiente");
+                        respuesta.put("mensaje", "Todavía hay marcaciones pendientes o mal clasificadas.");
+                        return ResponseEntity.status(org.springframework.http.HttpStatus.CONFLICT).body(respuesta);
+                    }
+                }
+                causa = causa.getCause();
+            }
+            respuesta.put("resultado", "error");
+            respuesta.put("mensaje", "No se pudo consolidar. Revise las reglas del historial y el log SQL.");
+            return ResponseEntity.internalServerError().body(respuesta);
+        }
+    }
+
+    // NUEVO: Consultar consolidado individual
+    @GetMapping("/asistencia-procesada/consolidado")
+    public ResponseEntity<Map<String, Object>> listarConsolidadoAsistencia(
+            @RequestParam int codiAsisProc) {
+
+        List<Map<String, Object>> filas =
+                service.listarConsolidadoAsistencia(codiAsisProc);
+
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("resultado", "ok");
+        response.put("data", filas);
+
+        return ResponseEntity.ok(response);
+    }
+
+    @GetMapping("/asistencia-procesada/excel-programacion-integral")
+    public ResponseEntity<Map<String, Object>> exportarProgramacionIntegral(
+            @RequestParam("codiAsisProc") int codiAsisProc) {
+
+        Map<String, Object> respuesta = new LinkedHashMap<>();
+
+        respuesta.put("resultado", "ok");
+        respuesta.put("data",
+                service.exportarProgramacionIntegral(codiAsisProc));
+
+        return ResponseEntity.ok(respuesta);
+    }
+
+    @PostMapping("/asistencia-procesada/guardar-general")
+    public ResponseEntity<Map<String, Object>> guardarGeneralAtomico(
+            @RequestBody Map<String, Object> body, Authentication authentication) {
+        Map<String, Object> respuesta = new LinkedHashMap<>();
+        if (authentication == null || !authentication.isAuthenticated()
+                || "anonymousUser".equals(authentication.getName())) {
+            respuesta.put("resultado", "error");
+            respuesta.put("mensaje", "Usuario no autenticado.");
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(respuesta);
+        }
+        try {
+            int usuario = service.obtenerCodigoUsuarioAutenticado(authentication.getName());
+            int mes = Integer.parseInt(body.get("codiMes").toString());
+            String empresaId = body.get("EmpresaId").toString().trim();
+            if (!empresaId.matches("[0-9]{2}")) {
+                throw new IllegalArgumentException("EmpresaId invalido.");
+            }
+            int departamento = Integer.parseInt(body.get("codiDepa").toString());
+            int grupo = Integer.parseInt(body.get("codiGrup").toString());
+            String fecha = java.time.LocalDate.parse(body.get("fechProc").toString()).toString();
+            if (!(body.get("filasConsultadas") instanceof List)
+                    || !(body.get("decisiones") instanceof List)) {
+                throw new IllegalArgumentException("Faltan la captura consultada o las decisiones.");
+            }
+            // El navegador sigue enviando JSON; solamente Java -> SQL utiliza XML.
+            String captura = filasAXml(body.get("filasConsultadas"), "filas", "fila", new String[]{
+                    "codiAsisVali", "codiPers", "nombre", "codiGrup", "fechProg", "codiServ", "nombServ", "codiHora", "codiTurn", "ingr_prog", "sald_prog", "tipoTurn", "ingr_real", "sald_real", "es_prog_descanso", "es_prog_licencia", "es_prog_feriado", "es_feriado", "toleEntrPrev", "toleEntrPost", "toleSaliPrev", "toleSaliPost", "requiere_ajuste", "aprobar_antes", "aprobar_despues", "es_inasistencia", "minutos_tardanza", "minutos_salida_antes", "minutos_a_descontar", "origenHorario", "codiHoraextr"
+            });
+            String decisiones = filasAXml(body.get("decisiones"), "decisiones", "decision",
+                    new String[]{"codiAsisVali", "aproboAntes", "aproboDespues"});
+            // El modelo anterior sigue disponible si no se envia el indicador.
+            Object indicador = body.get("tratamientoPorTurno");
+            boolean porTurno = false;
+            if (body.containsKey("tratamientoPorTurno")) {
+                if (!(indicador instanceof Boolean)) {
+                    throw new IllegalArgumentException("tratamientoPorTurno debe ser booleano.");
+                }
+                porTurno = (Boolean) indicador;
+            }
+            String tratamientosXml = null;
+            if (porTurno) {
+                tratamientosXml = filasAXml(body.get("tratamientos"),
+                        "tratamientos", "tratamiento",
+                        new String[]{"codiAsisVali", "tipoTratamiento"});
+            } else if (body.get("tratamientos") != null) {
+                throw new IllegalArgumentException("Los tratamientos requieren el modelo por turno.");
+            }
+            // El usuario se resuelve con el JWT; no se toma del cuerpo de la petición.
+            return ResponseEntity.ok(service.guardarGeneralAtomico(
+                    mes, empresaId, departamento, grupo, fecha, usuario, captura, decisiones,
+                    porTurno, tratamientosXml));
+        } catch (IllegalArgumentException | java.time.DateTimeException | NullPointerException e) {
+            e.printStackTrace();
+            respuesta.put("resultado", "error");
+            respuesta.put("mensaje", "Los datos del guardado son invalidos.");
+            return ResponseEntity.badRequest().body(respuesta);
+        } catch (IllegalStateException e) {
+            respuesta.put("resultado", "error");
+            respuesta.put("mensaje", "No se encontro un usuario activo y unico.");
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(respuesta);
+        } catch (org.springframework.dao.DataAccessException e) {
+            Throwable causa = e;
+            while (causa != null) {
+                if (causa instanceof java.sql.SQLException) {
+                    java.sql.SQLException sql = (java.sql.SQLException) causa;
+                    if ((sql.getErrorCode() >= 51401 && sql.getErrorCode() <= 51424)
+                            || (sql.getErrorCode() >= 51430 && sql.getErrorCode() <= 51436)) {
+                        respuesta.put("resultado", "error");
+                        respuesta.put("codigo", sql.getErrorCode());
+                        respuesta.put("mensaje", sql.getMessage());
+                        return ResponseEntity.status(HttpStatus.CONFLICT).body(respuesta);
+                    }
+                }
+                causa = causa.getCause();
+            }
+            e.printStackTrace();
+            respuesta.put("resultado", "error");
+            respuesta.put("mensaje", "No se pudo guardar el procesamiento completo. Vuelva a consultar antes de reintentar.");
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(respuesta);
+        } catch (Exception e) {
+            e.printStackTrace();
+            respuesta.put("resultado", "error");
+            respuesta.put("mensaje", "Error interno al guardar la asistencia.");
+            return ResponseEntity.internalServerError().body(respuesta);
+        }
+    }
+
+
+    // StAX pertenece al JDK: escapa &, <, > y conserva Unicode sin dependencias nuevas.
+    // Los nombres de elementos proceden de la lista fija de campos, no del usuario.
+    private String filasAXml(Object filas, String raiz, String elemento, String[] campos)
+            throws javax.xml.stream.XMLStreamException {
+        if (!(filas instanceof List)) throw new IllegalArgumentException("Se esperaba una lista de filas.");
+        java.io.StringWriter texto = new java.io.StringWriter();
+        javax.xml.stream.XMLStreamWriter xml = javax.xml.stream.XMLOutputFactory.newFactory()
+                .createXMLStreamWriter(texto);
+        try {
+            xml.writeStartElement(raiz);
+            for (Object fila : (List<?>) filas) {
+                if (!(fila instanceof Map)) throw new IllegalArgumentException("Una fila tiene formato invalido.");
+                Map<?, ?> datos = (Map<?, ?>) fila;
+                xml.writeStartElement(elemento);
+                for (String campo : campos) {
+                    Object valor = datos.get(campo);
+                    if (valor == null) continue; // Ausente en XML se interpreta como NULL en SQL.
+                    xml.writeStartElement(campo);
+                    xml.writeCharacters(valor instanceof Boolean
+                            ? (((Boolean) valor) ? "1" : "0") : valor.toString());
+                    xml.writeEndElement();
+                }
+                xml.writeEndElement();
+            }
+            xml.writeEndElement();
+            xml.flush();
+            return texto.toString();
+        } finally {
+            xml.close();
+        }
+    }
+
+    @GetMapping("/asistencia-procesada/tratamientos/obtener")
+    public ResponseEntity<Map<String, Object>> obtenerTratamientosAsistencia(@RequestParam int codiAsisProc) {
+        Map<String, Object> respuesta = new LinkedHashMap<>();
+        if (codiAsisProc <= 0) {
+            respuesta.put("resultado", "error");
+            respuesta.put("mensaje", "Procesamiento invalido.");
+            return ResponseEntity.badRequest().body(respuesta);
+        }
+        List<Map<String, Object>> filas = service.obtenerTratamientosAsistencia(codiAsisProc);
+        respuesta.put("resultado", "ok");
+        respuesta.put("guardado", !filas.isEmpty());
+        respuesta.put("data", filas);
+        return ResponseEntity.ok(respuesta);
+    }
+
+    @PostMapping("/asistencia-procesada/tratamientos/guardar")
+    public ResponseEntity<Map<String, Object>> guardarTratamientosAsistencia(
+            @RequestBody Map<String, Object> body, Authentication authentication) {
+        Map<String, Object> respuesta = new LinkedHashMap<>();
+        if (authentication == null || !authentication.isAuthenticated()
+                || "anonymousUser".equals(authentication.getName())) {
+            respuesta.put("resultado", "error");
+            respuesta.put("mensaje", "Usuario no autenticado.");
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(respuesta);
+        }
+        try {
+            int usuario = service.obtenerCodigoUsuarioAutenticado(authentication.getName());
+            int proceso = Integer.parseInt(body.get("codiAsisProc").toString());
+            if (proceso <= 0 || !(body.get("filasConsultadas") instanceof List)
+                    || !(body.get("tratamientos") instanceof List))
+                throw new IllegalArgumentException("Falta la captura o los tratamientos.");
+            String capturaXml = filasAXml(body.get("filasConsultadas"), "filas", "fila",
+                    new String[]{"id", "empresa", "departamento", "persona", "turnos",
+                            "es_prog_descanso", "es_prog_licencia", "es_prog_feriado", "es_feriado",
+                            "minutosDescuento", "minutosPermanencia", "minutosIncidencia",
+                            "es_inasistencia", "min_desc_inasistencia"});
+            String tratamientosXml = filasAXml(body.get("tratamientos"), "tratamientos", "tratamiento",
+                    new String[]{"codiPers", "tipoTratamiento"});
+            return ResponseEntity.ok(service.guardarTratamientosAsistencia(
+                    proceso, usuario, capturaXml, tratamientosXml));
+        } catch (IllegalArgumentException | NullPointerException e) {
+            respuesta.put("resultado", "error");
+            respuesta.put("mensaje", "Los datos de tratamiento son invalidos.");
+            return ResponseEntity.badRequest().body(respuesta);
+        } catch (IllegalStateException e) {
+            respuesta.put("resultado", "error");
+            respuesta.put("mensaje", "No se encontro un usuario activo y unico.");
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(respuesta);
+        } catch (org.springframework.dao.DataAccessException e) {
+            Throwable causa = e;
+            while (causa != null) {
+                if (causa instanceof java.sql.SQLException) {
+                    java.sql.SQLException sql = (java.sql.SQLException) causa;
+                    if ((sql.getErrorCode() >= 51501 && sql.getErrorCode() <= 51517)
+                            || sql.getErrorCode() == 51530) {
+                        respuesta.put("resultado", "error");
+                        respuesta.put("codigo", sql.getErrorCode());
+                        respuesta.put("mensaje", sql.getMessage());
+                        return ResponseEntity.status(HttpStatus.CONFLICT).body(respuesta);
+                    }
+                }
+                causa = causa.getCause();
+            }
+            e.printStackTrace();
+            respuesta.put("resultado", "error");
+            respuesta.put("mensaje", "No se pudo guardar el lote de tratamientos. Consulte antes de reintentar.");
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(respuesta);
+        } catch (Exception e) {
+            e.printStackTrace();
+            respuesta.put("resultado", "error");
+            respuesta.put("mensaje", "Error interno al guardar tratamientos.");
+            return ResponseEntity.internalServerError().body(respuesta);
+        }
+    }
+
+
+    @GetMapping("/asistencia-procesada/bolsa-horas/saldos")
+    public ResponseEntity<Map<String, Object>> obtenerSaldosBolsaAsistencia(@RequestParam int codiAsisProc) {
+        Map<String, Object> respuesta = new LinkedHashMap<>();
+        if (codiAsisProc <= 0) {
+            respuesta.put("resultado", "error");
+            respuesta.put("mensaje", "Procesamiento invalido.");
+            return ResponseEntity.badRequest().body(respuesta);
+        }
+        respuesta.put("resultado", "ok");
+        respuesta.put("data", service.obtenerSaldosBolsaAsistencia(codiAsisProc));
+        return ResponseEntity.ok(respuesta);
+    }
+
+    @GetMapping("/departamentos/activos/listar/{empresaId}")
+    public ResponseEntity<Map<String, Object>> listarDepartamentosActivos(
+            @PathVariable String empresaId) {
+
+        return ResponseEntity.ok(Map.of(
+                "resultado", "ok",
+                "data", Map.of(
+                        "departamentos",
+                        service.listarDepartamentosActivos(empresaId)
+                )
+        ));
+    }
+
+    @GetMapping("/bolsaHoras/movimientos/{codiPers}")
+    public ResponseEntity<Map<String, Object>> listarMovimientosBolsaHoras(
+            @PathVariable int codiPers) {
+
+        return ResponseEntity.ok(Map.of(
+                "resultado", "ok",
+                "data", Map.of(
+                        "movimientos",
+                        service.listarMovimientosBolsaHoras(codiPers)
+                )
+        ));
+    }
+
+    @PostMapping("/bolsaHoras/registrar")
+    public ResponseEntity<Map<String, Object>> registrarMovimientoBolsaHoras(
+            @RequestBody Map<String, Object> body,
+            Authentication authentication) {
+
+        Map<String, Object> respuesta = new LinkedHashMap<>();
+
+        // Validar autenticacion
+        if (authentication == null
+                || !authentication.isAuthenticated()
+                || "anonymousUser".equals(authentication.getName())) {
+
+            respuesta.put("resultado", "error");
+            respuesta.put("mensaje", "Usuario no autenticado.");
+
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(respuesta);
+        }
+
+        try {
+
+            // Obtener usuario autenticado
+            int usuaRegi = service.obtenerCodigoUsuarioAutenticado(
+                    authentication.getName());
+
+            // Obtener datos del movimiento
+            int codiPers = Integer.parseInt(
+                    body.get("codiPers").toString());
+
+            int tipo = Integer.parseInt(
+                    body.get("tipo").toString());
+
+            int cantidad = Integer.parseInt(
+                    body.get("cantidad").toString());
+
+            String observacion = body.get("observacion") == null
+                    ? ""
+                    : body.get("observacion").toString().trim();
+
+            // Validaciones
+            if (codiPers <= 0) {
+                throw new IllegalArgumentException(
+                        "Debe seleccionar un trabajador.");
+            }
+
+            if (tipo != 1 && tipo != 2) {
+                throw new IllegalArgumentException(
+                        "Tipo de movimiento invalido.");
+            }
+
+            if (cantidad <= 0) {
+                throw new IllegalArgumentException(
+                        "La cantidad debe ser mayor a cero.");
+            }
+
+            if (observacion.isEmpty()) {
+                throw new IllegalArgumentException(
+                        "Debe ingresar una observacion.");
+            }
+
+            if (observacion.length() > 500) {
+                throw new IllegalArgumentException(
+                        "La observacion no debe superar los 500 caracteres.");
+            }
+
+            // Registrar movimiento
+            Map<String, Object> resultado =
+                    service.registrarMovimientoBolsaHoras(
+                            codiPers,
+                            tipo,
+                            cantidad,
+                            observacion,
+                            usuaRegi
+                    );
+
+            return ResponseEntity.ok(resultado);
+
+        } catch (IllegalArgumentException e) {
+
+            respuesta.put("resultado", "error");
+            respuesta.put("mensaje", e.getMessage());
+
+            return ResponseEntity.badRequest().body(respuesta);
+
+        } catch (NullPointerException e) {
+
+            respuesta.put("resultado", "error");
+            respuesta.put("mensaje", "Faltan datos obligatorios.");
+
+            return ResponseEntity.badRequest().body(respuesta);
+
+        } catch (IllegalStateException e) {
+
+            respuesta.put("resultado", "error");
+            respuesta.put("mensaje",
+                    "No se encontro un usuario activo y unico.");
+
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(respuesta);
+
+        } catch (org.springframework.dao.DataAccessException e) {
+
+            Throwable causa = e;
+
+            while (causa != null) {
+
+                if (causa instanceof java.sql.SQLException) {
+
+                    java.sql.SQLException sql =
+                            (java.sql.SQLException) causa;
+
+                    if (sql.getErrorCode() >= 51601
+                            && sql.getErrorCode() <= 51610) {
+
+                        respuesta.put("resultado", "error");
+                        respuesta.put("codigo", sql.getErrorCode());
+                        respuesta.put("mensaje", sql.getMessage());
+
+                        return ResponseEntity.status(HttpStatus.CONFLICT)
+                                .body(respuesta);
+                    }
+                }
+
+                causa = causa.getCause();
+            }
+
+            e.printStackTrace();
+
+            respuesta.put("resultado", "error");
+            respuesta.put("mensaje",
+                    "No se pudo confirmar el registro. Consulte los movimientos antes de reintentar.");
+
+            return ResponseEntity.internalServerError().body(respuesta);
+
+        } catch (Exception e) {
+
+            e.printStackTrace();
+
+            respuesta.put("resultado", "error");
+            respuesta.put("mensaje",
+                    "Error interno al registrar el movimiento.");
+
+            return ResponseEntity.internalServerError().body(respuesta);
+        }
+    }
+
+    @GetMapping("/asistencia-procesada/excel-marcaciones-sin-programacion")
+    public ResponseEntity<?> listarMarcacionesSinProgramacion(
+            @RequestParam Integer codiAsisProc) {
+
+        try {
+
+            return ResponseEntity.ok(Map.of(
+                    "resultado", "ok",
+                    "data", service.listarMarcacionesSinProgramacion(
+                            codiAsisProc)
+            ));
+
+        } catch (Exception e) {
+
+            return ResponseEntity.status(500).body(Map.of(
+                    "resultado", "error",
+                    "mensaje", "Error al consultar marcaciones sin programación"
+            ));
+        }
+    }
+
+    @GetMapping("/asistencia-procesada/reporte-rango")
+    public ResponseEntity<Map<String, Object>> obtenerAsistenciaProcesadaReporteRango(
+            @RequestParam("EmpresaId") String EmpresaId,
+            @RequestParam("codiDepa") Integer codiDepa,
+            @RequestParam("codiGrup") Integer codiGrup,
+            @RequestParam("codiMes") Integer codiMes,
+            @RequestParam("fechaDesde") String fechaDesde,
+            @RequestParam("fechaHasta") String fechaHasta) {
+
+        Map<String, Object> response = new LinkedHashMap<>();
+
+        try {
+
+            List<Map<String, Object>> registros =
+                    service.obtenerAsistenciaProcesadaReporteRango(
+                            EmpresaId,
+                            codiDepa,
+                            codiGrup,
+                            codiMes,
+                            fechaDesde,
+                            fechaHasta
+                    );
+
+            response.put("resultado", "ok");
+            response.put("data", registros);
+            response.put("total", registros.size());
+
+            return ResponseEntity.ok(response);
+
+        } catch (IllegalArgumentException e) {
+
+            response.put("resultado", "error");
+            response.put("mensaje", e.getMessage());
+
+            return ResponseEntity.badRequest().body(response);
+
+        } catch (Exception e) {
+
+            e.printStackTrace();
+
+            response.put("resultado", "error");
+            response.put("mensaje",
+                    "Error al obtener el reporte de asistencia procesada.");
+
+            return ResponseEntity.internalServerError().body(response);
+        }
+    }
+    @GetMapping("/programacion/misServicios")
+    public ResponseEntity<Map<String, Object>> listarMisServiciosProgramacion() {
+        Integer permiso = permisoAUXRH();
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("resultado", "ok");
+        r.put("restringido", permiso != null);
+        r.put("data", service.listarMisServiciosProgramacion(permiso));
+        return ResponseEntity.ok(r);
+    }
+
+
+    // NUEVO: consulta de servicios autorizados para procesamiento.
+    @GetMapping("/asistencia/procesada/servicios")
+    public ResponseEntity<Map<String, Object>> listarServiciosProcesamiento(
+            @RequestParam Integer codiGrup,
+            @RequestParam String fechProc) {
+        Integer usecodAUXRH = permisoAUXRH();
+        List<Map<String, Object>> servicios = service.listarServiciosProcesamiento(
+                codiGrup, fechProc, usecodAUXRH);
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("servicios", servicios);
+        data.put("esAUXRH", usecodAUXRH != null);
+        Map<String, Object> resultado = new LinkedHashMap<>();
+        resultado.put("resultado", "ok");
+        resultado.put("data", data);
+        return ResponseEntity.ok(resultado);
+    }
 
 }

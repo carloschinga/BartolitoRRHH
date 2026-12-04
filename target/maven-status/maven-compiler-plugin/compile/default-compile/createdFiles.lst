@@ -5,7 +5,9 @@ com\bartolito\rrhh\config\MultiDataSourceConfig.class
 com\bartolito\rrhh\config\CorsConfig.class
 com\bartolito\rrhh\service\RRHHService.class
 com\bartolito\rrhh\controller\MaestrasController.class
+com\bartolito\rrhh\controller\TwoFactorController.class
 com\bartolito\rrhh\repository\MaestrasRepository.class
+com\bartolito\rrhh\service\TwoFactorService.class
 com\bartolito\rrhh\repository\RRHHRepository.class
 com\bartolito\rrhh\util\JwtUtil.class
 com\bartolito\rrhh\controller\RRHHController.class
