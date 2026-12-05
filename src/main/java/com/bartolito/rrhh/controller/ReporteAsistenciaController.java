@@ -26,8 +26,9 @@ public class ReporteAsistenciaController {
 
         String fechaInicio = params.get("fechaInicio").toString();
         String fechaFin = params.get("fechaFin").toString();
-
-        String empresaId = params.get("empresaId").toString();
+        String empresaId = params.get("empresaId") != null
+                ? params.get("empresaId").toString()
+                : null;
 
         return ResponseEntity.ok(
                 service.listarReporteAsistencia(

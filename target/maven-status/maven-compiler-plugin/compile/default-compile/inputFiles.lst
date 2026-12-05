@@ -1,3 +1,4 @@
+D:\Bartolito\BartolitoRRHH\src\main\java\com\bartolito\rrhh\controller\ReporteAsistenciaController.java
 D:\Bartolito\BartolitoRRHH\src\main\java\com\bartolito\rrhh\util\JwtRRHHFilter.java
 D:\Bartolito\BartolitoRRHH\src\main\java\com\bartolito\rrhh\RRHHApplication.java
 D:\Bartolito\BartolitoRRHH\src\main\java\com\bartolito\rrhh\controller\MaestrasController.java
@@ -6,8 +7,10 @@ D:\Bartolito\BartolitoRRHH\src\main\java\com\bartolito\rrhh\service\MaestrasServ
 D:\Bartolito\BartolitoRRHH\src\main\java\com\bartolito\rrhh\config\MultiDataSourceConfig.java
 D:\Bartolito\BartolitoRRHH\src\main\java\com\bartolito\rrhh\util\SecurityConfig.java
 D:\Bartolito\BartolitoRRHH\src\main\java\com\bartolito\rrhh\repository\MaestrasRepository.java
+D:\Bartolito\BartolitoRRHH\src\main\java\com\bartolito\rrhh\service\ReporteAsistenciaService.java
 D:\Bartolito\BartolitoRRHH\src\main\java\com\bartolito\rrhh\service\RRHHService.java
 D:\Bartolito\BartolitoRRHH\src\main\java\com\bartolito\rrhh\config\CorsConfig.java
+D:\Bartolito\BartolitoRRHH\src\main\java\com\bartolito\rrhh\repository\ReporteAsistenciaRepository.java
 D:\Bartolito\BartolitoRRHH\src\main\java\com\bartolito\rrhh\repository\RRHHRepository.java
 D:\Bartolito\BartolitoRRHH\src\main\java\com\bartolito\rrhh\util\JwtUtil.java
 D:\Bartolito\BartolitoRRHH\src\main\java\com\bartolito\rrhh\repository\MarcacionRepository.java
