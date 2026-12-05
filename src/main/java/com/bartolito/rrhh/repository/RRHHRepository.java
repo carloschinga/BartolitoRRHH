@@ -1048,10 +1048,162 @@ public class RRHHRepository {
     // NUEVO: consulta de servicios autorizados para procesamiento.
     public List<Map<String, Object>> listarServiciosProcesamiento(
             Integer codiGrup, String fechProc, Integer usecodAUXRH) {
-        return sigoldJdbc.queryForList(
+        List<Map<String,Object>> filas = sigoldJdbc.queryForList(
                 "EXEC dbo.sp_bart_rrhh_asistencia_procesada_servicios_listar "
                         + "@codiGrup = ?, @fechProc = ?, @usecodAUXRH = ?",
                 codiGrup, java.sql.Date.valueOf(fechProc), usecodAUXRH);
+        if (usecodAUXRH == null) return filas;
+        java.util.Set<Integer> autorizados = new java.util.HashSet<>(serviciosActivosAUXRH(codiGrup, fechProc, usecodAUXRH));
+        filas.removeIf(r -> !(r.get("codiServ") instanceof Number) || !autorizados.contains(((Number) r.get("codiServ")).intValue()));
+        return filas;
+    }
+
+    // Consulta AUXRH de todos sus servicios autorizados.
+    public List<Map<String, Object>> consultarTurnosAutorizados(int grupo, String fecha, Integer usuario) {
+        return sigoldJdbc.queryForList("EXEC dbo.sp_bart_rrhh_marcaciones_diaria @codiGrup=?, @fecha_ini=?, @fecha_fin=?, @reprocesar=0, @usecodAUXRH=?, @codiServ=NULL", grupo, fecha, fecha, usuario);
+    }
+
+
+    public int agregarMarcacion(Integer empId, String fecha, String hora, int tipomarc, String usuacrea, Integer aux, Integer grupo, Integer servicio) {
+        return sigoldJdbc.queryForObject("EXEC dbo.sp_bart_rrhh_marcaciones_agregar ?, ?, ?, ?, ?, ?, ?, ?, ?", Integer.class, empId, fecha, hora, 0, tipomarc, usuacrea, aux, grupo, servicio);
+    }
+
+    public int modificarMarcacion(Integer id, int tipomarc, String usuacrea, Integer aux, Integer grupo, Integer servicio) {
+        return sigoldJdbc.queryForObject("EXEC dbo.sp_bart_rrhh_marcaciones_modificar ?, ?, ?, ?, ?, ?", Integer.class, id, tipomarc, usuacrea, aux, grupo, servicio);
+    }
+
+    public int eliminarMarcacion(Integer idMarcacion, Integer aux, Integer grupo, Integer servicio) {
+        return sigoldJdbc.queryForObject("EXEC dbo.sp_bart_rrhh_asis_marcacion_eliminar ?, ?, ?, ?", Integer.class, idMarcacion, aux, grupo, servicio);
+    }
+
+    public int agregarMarcacionFalta(Integer codiGrup, String fechProg, Integer codiServ, Integer codiPers, String codiHora, Integer usuacrea, String tipoFalta, String glosa, Integer aux) {
+        return sigoldJdbc.queryForObject("EXEC dbo.sp_bart_rrhh_marcaciones_falta_registrar ?, ?, ?, ?, ?, ?, ?, ?, ?", Integer.class, codiGrup, fechProg, codiServ, codiPers, codiHora, usuacrea, tipoFalta, glosa, aux);
+    }
+
+    public int eliminarMarcacionFalta(Integer codiGrup, String fechProg, Integer codiServ, Integer codiPers, Integer aux) {
+        return sigoldJdbc.queryForObject("EXEC dbo.sp_bart_rrhh_marcaciones_falta_eliminar ?, ?, ?, ?, ?", Integer.class, codiGrup, fechProg, codiServ, codiPers, aux);
+    }
+
+    public List<Map<String, Object>> reporteMarcacionesDiaria(String fecha, Integer idEmpleado, Integer aux, Integer grupo, Integer servicio) {
+        return sigoldJdbc.queryForList("EXEC dbo.sp_bart_rrhh_asis_marcaciones ?, ?, ?, ?, ?", idEmpleado, fecha, aux, grupo, servicio);
+    }
+
+    // Integración por servicio. El alcance se resuelve en servidor; NULL mantiene el flujo legacy.
+    public List<Map<String, Object>> obtenerAsistenciaProcesada(int grupo, String fecha, Integer aux) {
+        return sigoldJdbc.queryForList("EXEC dbo.sp_bart_rrhh_asistencia_procesada_obtener @codiGrup=?, @fechProc=?, @usecodAUXRH=?, @codiServ=NULL", grupo, java.sql.Date.valueOf(fecha), aux);
+    }
+    public Map<String, Object> guardarGeneralAtomico(int mes, String empresa, int depa, int grupo,
+                                                     String fecha, int usuario, String captura, String decisiones, boolean porTurno, String tratamientos, Integer aux) {
+        return sigoldJdbc.queryForMap("EXEC dbo.sp_bart_rrhh_asistencia_procesada_guardar_general @codiMes=?, @EmpresaId=?, @codiDepa=?, @codiGrup=?, @fechProc=?, @usuaProc=?, @filasConsultadas=?, @decisiones=?, @tratamientoPorTurno=?, @tratamientos=?, @usecodAUXRH=?, @codiServ=NULL",
+                mes, empresa, depa, grupo, java.sql.Date.valueOf(fecha), usuario, captura, decisiones, porTurno, tratamientos, aux);
+    }
+    public List<Map<String, Object>> listarConsolidadoAsistencia(int proceso, Integer aux) {
+        return sigoldJdbc.queryForList("EXEC dbo.sp_bart_rrhh_asistencia_consolidado_listar @codiAsisProc=?, @incluirMinutos=1, @usecodAUXRH=?, @codiServ=NULL", proceso, aux);
+    }
+    public List<Map<String, Object>> obtenerTratamientosAsistencia(int proceso, Integer aux) {
+        return sigoldJdbc.queryForList("EXEC dbo.sp_bart_rrhh_asistencia_tratamiento_obtener @codiAsisProc=?, @usecodAUXRH=?", proceso, aux);
+    }
+    public Map<String, Object> guardarTratamientosAsistencia(int proceso, int usuario, String captura, String tratamientos, Integer aux) {
+        return sigoldJdbc.queryForMap("EXEC dbo.sp_bart_rrhh_asistencia_tratamiento_guardar @codiAsisProc=?, @usuaRegi=?, @filasConsultadas=?, @tratamientos=?, @usecodAUXRH=?", proceso, usuario, captura, tratamientos, aux);
+    }
+
+
+    private List<Integer> serviciosActivosAUXRH(int grupo, String fecha, int aux) {
+        return sigoldJdbc.queryForList(
+                "SELECT DISTINCT s.codiServ FROM dbo.bart_rrhh_asis_programacion_cabecera pc "
+                        + "JOIN dbo.bart_rrhh_asis_programacion_cabecera_servicio ps ON ps.codiGrup=pc.codiGrup "
+                        + "JOIN dbo.bart_rrhh_servicio s ON s.codiServ=ps.codiServ AND s.codiDepa=pc.codiDepa "
+                        + "JOIN dbo.bart_rrhh_departamento d ON d.codiDepa=pc.codiDepa AND d.EmpresaId=pc.EmpresaId "
+                        + "JOIN dbo.Empresa e ON e.EmpresaId=pc.EmpresaId "
+                        + "JOIN dbo.bart_rrhh_permisos_procesamiento p WITH (HOLDLOCK) ON p.codiServ=s.codiServ "
+                        + "WHERE pc.codiGrup=? AND pc.codiMes=YEAR(CONVERT(date,?))*100+MONTH(CONVERT(date,?)) AND pc.anulProg=0 "
+                        + "AND s.anulServ=0 AND d.teneActv=1 AND e.HabilitadoParaRRHH=1 AND p.usecod=? AND p.grucod='AUXRH' AND p.activo=1",
+                Integer.class, grupo, fecha, fecha, aux);
+    }
+
+    // Ambos procedimientos tienen parámetros de ámbito. La comprobación se hace antes de cualquier escritura.
+    public void verificarPreparacionPorServicio() {
+        Integer n = sigoldJdbc.queryForObject("SELECT COUNT(*) FROM sys.parameters WHERE name IN ('@usecodAUXRH','@codiServ') "
+                + "AND object_id IN (OBJECT_ID('dbo.sp_bart_rrhh_validacion_marcaciones_vs_turnos'), OBJECT_ID('dbo.sp_bart_rrhh_programacion_validadas_consolidar'))", Integer.class);
+        if (n == null || n != 4) throw new IllegalStateException("Los SP de validación y consolidación no tienen los parámetros protegidos. Ejecute VERIFICAR_SP.sql.");
+    }
+
+    // El SP de validación clasifica automáticamente algunas marcaciones; no es una consulta pura.
+    // Se ejecuta dentro de una transacción con el mismo bloqueo de jornada utilizado por Guardar general.
+    public Map<String,Object> validarPendientesPorServicio(int grupo, String fecha, int usuario, Integer aux) {
+        org.springframework.jdbc.datasource.DataSourceTransactionManager gestor =
+                new org.springframework.jdbc.datasource.DataSourceTransactionManager(sigoldJdbc.getDataSource());
+        org.springframework.transaction.support.TransactionTemplate tx = new org.springframework.transaction.support.TransactionTemplate(gestor);
+        tx.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_SERIALIZABLE);
+        return tx.execute(status -> {
+            verificarPreparacionPorServicio(); // Primera lectura: inicia la transacción JDBC antes de sp_getapplock.
+            String recurso = "RRHH.Asistencia." + grupo + "." + fecha.replace("-", "");
+            Integer lock = sigoldJdbc.queryForObject("DECLARE @r int; EXEC @r=sys.sp_getapplock @Resource=?, @LockMode='Exclusive', @LockOwner='Transaction', @LockTimeout=10000; SELECT @r;", Integer.class, recurso);
+            if (lock == null || lock < 0) throw new IllegalStateException("Otro usuario está trabajando en esta jornada. Vuelva a consultar.");
+            List<Map<String,Object>> servicios = listarServiciosProcesamiento(grupo, fecha, aux);
+            List<Integer> pendientes = new java.util.ArrayList<>();
+            boolean bloqueado = false;
+            for (Map<String,Object> r : servicios) {
+                String estado = String.valueOf(r.get("EstadoServicio"));
+                if ("PENDIENTE".equalsIgnoreCase(estado)) {
+                    Object turnos = r.get("TotalTurnos");
+                    if (turnos == null || !(turnos instanceof Number) || ((Number) turnos).intValue() > 0)
+                        pendientes.add(((Number) r.get("codiServ")).intValue());
+                } else if (!"PROCESADO".equalsIgnoreCase(estado)) bloqueado = true;
+            }
+            List<Map<String,Object>> validacion = new java.util.ArrayList<>();
+            // No clasificar automáticamente jornadas compartidas con servicios ajenos o bloqueados.
+            if (!bloqueado && !pendientes.isEmpty()) {
+                String marcas = String.join(",", java.util.Collections.nCopies(pendientes.size(), "?"));
+                String sql = ";WITH Jornada AS (SELECT pf.codiPers,pf.codiGrup,pf.codiServ FROM dbo.vw_bart_rrhh_asis_personal_horario_final pf WHERE pf.fechProg=? "
+                        + "UNION SELECT e.codiPers,pc.codiGrup,e.codiServ FROM dbo.bar_rrhh_horario_extraordinario e JOIN dbo.bart_rrhh_asis_programacion_cabecera pc ON pc.codiDepa=e.codiDepa AND pc.codiMes=YEAR(e.fechHoraextr)*100+MONTH(e.fechHoraextr) AND pc.anulProg=0 WHERE e.fechHoraextr=? AND e.anulExtr=0) "
+                        + "SELECT COUNT(*) FROM Jornada j WHERE j.codiGrup=? AND j.codiServ IN ("+marcas+") AND EXISTS (SELECT 1 FROM Jornada k WHERE k.codiPers=j.codiPers AND (k.codiGrup<>? OR k.codiServ NOT IN ("+marcas+")))";
+                List<Object> parametros = new java.util.ArrayList<>();
+                parametros.add(java.sql.Date.valueOf(fecha)); parametros.add(java.sql.Date.valueOf(fecha)); parametros.add(grupo);
+                parametros.addAll(pendientes); parametros.add(grupo); parametros.addAll(pendientes);
+                Integer compartidas = sigoldJdbc.queryForObject(sql, Integer.class, parametros.toArray());
+                if (compartidas != null && compartidas > 0) throw new IllegalStateException("Hay trabajadores con jornada compartida fuera de los servicios pendientes autorizados.");
+                for (Integer serv : pendientes) {
+                    List<Map<String,Object>> filas = sigoldJdbc.queryForList("EXEC dbo.sp_bart_rrhh_validacion_marcaciones_vs_turnos @codiGrup=?, @fecha_ini=?, @fecha_fin=?, @usecodAUXRH=?, @codiServ=?", grupo, java.sql.Date.valueOf(fecha), java.sql.Date.valueOf(fecha), aux, serv);
+                    for (Map<String,Object> fila : filas) {
+                        if (!String.valueOf(serv).equals(String.valueOf(fila.get("codiServ"))))
+                            throw new IllegalStateException("La validación devolvió un servicio fuera de alcance.");
+                        validacion.add(fila);
+                    }
+                }
+            }
+            boolean consolidar = !bloqueado && !pendientes.isEmpty() && validacion.isEmpty();
+            if (consolidar) {
+                Map<String,Object> confirmacion = consolidarProgramacionPorServicio(grupo, fecha, usuario, aux);
+                if (!"ok".equalsIgnoreCase(String.valueOf(confirmacion.get("resultado"))))
+                    throw new IllegalStateException("No se confirmó la consolidación por servicios.");
+            }
+            Map<String,Object> resultado = new java.util.LinkedHashMap<>();
+            resultado.put("validacion", validacion);
+            resultado.put("consolidar", consolidar);
+            return resultado;
+        });
+    }
+    public Map<String,Object> consolidarProgramacionPorServicio(int grupo, String fecha, int usuario, Integer aux) {
+        return sigoldJdbc.queryForMap("EXEC dbo.sp_bart_rrhh_programacion_validadas_consolidar @codiGrup=?, @fechProg=?, @usuavalida=?, @usecodAUXRH=?, @codiServ=NULL", grupo, java.sql.Date.valueOf(fecha), usuario, aux);
+    }
+
+
+    // Saldo actual sólo de personas cuyo servicio procesado sigue autorizado para AUXRH.
+    public List<Map<String,Object>> obtenerSaldosBolsaAsistencia(int proceso, Integer aux) {
+        if (aux == null) return obtenerSaldosBolsaAsistencia(proceso);
+        String sql = "SELECT p.codiPers AS id, CONVERT(varchar(30),ISNULL(b.saldo,CONVERT(bigint,0))) AS saldoBolsaHoras "
+                + "FROM (SELECT DISTINCT dt.codiPers FROM dbo.bart_rrhh_asistencia_procesada_detalle dt "
+                + "JOIN dbo.bart_rrhh_asistencia_procesada_cabecera c ON c.codiAsisProc=dt.codiAsisProc "
+                + "JOIN dbo.bart_rrhh_asistencia_procesada_servicio z ON z.codiAsisProc=c.codiAsisProc AND z.codiServ=dt.codiServ AND z.estadoProc='C' "
+                + "JOIN dbo.bart_rrhh_servicio s ON s.codiServ=dt.codiServ AND s.codiDepa=c.codiDepa AND s.anulServ=0 "
+                + "JOIN dbo.bart_rrhh_departamento d ON d.codiDepa=c.codiDepa AND d.EmpresaId=c.EmpresaId AND d.teneActv=1 "
+                + "JOIN dbo.Empresa e ON e.EmpresaId=c.EmpresaId AND e.HabilitadoParaRRHH=1 "
+                + "JOIN dbo.bart_rrhh_permisos_procesamiento a ON a.codiServ=dt.codiServ AND a.grucod='AUXRH' AND a.activo=1 AND a.usecod=? "
+                + "WHERE c.codiAsisProc=? AND NOT EXISTS (SELECT 1 FROM dbo.bart_rrhh_asistencia_procesada_detalle otro "
+                + "WHERE otro.codiAsisProc=c.codiAsisProc AND otro.codiPers=dt.codiPers AND NOT EXISTS (SELECT 1 FROM dbo.bart_rrhh_permisos_procesamiento ap WHERE ap.codiServ=otro.codiServ AND ap.usecod=? AND ap.grucod='AUXRH' AND ap.activo=1))) p "
+                + "OUTER APPLY (SELECT TOP(1) h.saldo FROM dbo.bart_rrhh_bolsaHoras h WHERE h.codiPers=p.codiPers ORDER BY h.codiBolsHora DESC) b ORDER BY p.codiPers";
+        return sigoldJdbc.queryForList(sql, aux, proceso, aux);
     }
 
 }

@@ -56,4 +56,17 @@ public class MultiDataSourceConfig {
         return new JdbcTemplate(ds);
     }
 
+    // ========== ERH ==========
+    @Bean(name = "erhDataSource")
+    @ConfigurationProperties(prefix = "spring.datasource.erh")
+    public DataSource erhDataSource() {
+        return DataSourceBuilder.create().build();
+    }
+
+    @Bean(name = "erhJdbcTemplate")
+    public JdbcTemplate erhJdbcTemplate(
+            @Qualifier("erhDataSource") DataSource ds) {
+        return new JdbcTemplate(ds);
+    }
+
 }

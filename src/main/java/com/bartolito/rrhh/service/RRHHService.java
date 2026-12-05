@@ -867,4 +867,63 @@ public class RRHHService {
         return repository.listarServiciosProcesamiento(codiGrup, fechProc, usecodAUXRH);
     }
 
+    public List<Map<String, Object>> consultarTurnosAutorizados(int grupo, String fecha, Integer usuario) {
+        return repository.consultarTurnosAutorizados(grupo, fecha, usuario);
+    }
+
+
+    public int agregarMarcacion(Integer empId, String fecha, String hora, int tipomarc, String usuacrea, Integer aux, Integer grupo, Integer servicio) {
+        return repository.agregarMarcacion(empId, fecha, hora, tipomarc, usuacrea, aux, grupo, servicio);
+    }
+
+    public int modificarMarcacion(Integer id, int tipomarc, String usuacrea, Integer aux, Integer grupo, Integer servicio) {
+        return repository.modificarMarcacion(id, tipomarc, usuacrea, aux, grupo, servicio);
+    }
+
+    public int eliminarMarcacion(Integer idMarcacion, Integer aux, Integer grupo, Integer servicio) {
+        return repository.eliminarMarcacion(idMarcacion, aux, grupo, servicio);
+    }
+
+    public int agregarMarcacionFalta(Integer codiGrup, String fechProg, Integer codiServ, Integer codiPers, String codiHora, Integer usuacrea, String tipoFalta, String glosa, Integer aux) {
+        return repository.agregarMarcacionFalta(codiGrup, fechProg, codiServ, codiPers, codiHora, usuacrea, tipoFalta, glosa, aux);
+    }
+
+    public int eliminarMarcacionFalta(Integer codiGrup, String fechProg, Integer codiServ, Integer codiPers, Integer aux) {
+        return repository.eliminarMarcacionFalta(codiGrup, fechProg, codiServ, codiPers, aux);
+    }
+
+    public List<Map<String, Object>> reporteMarcacionesDiaria(String fecha, Integer idEmpleado, Integer aux, Integer grupo, Integer servicio) {
+        return repository.reporteMarcacionesDiaria(fecha, idEmpleado, aux, grupo, servicio);
+    }
+
+    public List<Map<String, Object>> obtenerAsistenciaProcesada(int grupo, String fecha, Integer aux) {
+        return repository.obtenerAsistenciaProcesada(grupo, fecha, aux);
+    }
+    public Map<String, Object> guardarGeneralAtomico(int mes, String empresa, int depa, int grupo,
+                                                     String fecha, int usuario, String captura, String decisiones, boolean porTurno, String tratamientos, Integer aux) {
+        return repository.guardarGeneralAtomico(mes, empresa, depa, grupo, fecha, usuario, captura, decisiones, porTurno, tratamientos, aux);
+    }
+    public List<Map<String, Object>> listarConsolidadoAsistencia(int proceso, Integer aux) {
+        return repository.listarConsolidadoAsistencia(proceso, aux);
+    }
+    public List<Map<String, Object>> obtenerTratamientosAsistencia(int proceso, Integer aux) {
+        return repository.obtenerTratamientosAsistencia(proceso, aux);
+    }
+    public Map<String, Object> guardarTratamientosAsistencia(int proceso, int usuario, String captura, String tratamientos, Integer aux) {
+        return repository.guardarTratamientosAsistencia(proceso, usuario, captura, tratamientos, aux);
+    }
+
+
+    public Map<String,Object> validarPendientesPorServicio(int grupo, String fecha, int usuario, Integer aux) {
+        return repository.validarPendientesPorServicio(grupo, fecha, usuario, aux);
+    }
+    public Map<String,Object> consolidarProgramacionPorServicio(int grupo, String fecha, int usuario, Integer aux) {
+        return repository.consolidarProgramacionPorServicio(grupo, fecha, usuario, aux);
+    }
+
+
+    public List<Map<String,Object>> obtenerSaldosBolsaAsistencia(int proceso, Integer aux) {
+        return repository.obtenerSaldosBolsaAsistencia(proceso, aux);
+    }
+
 }

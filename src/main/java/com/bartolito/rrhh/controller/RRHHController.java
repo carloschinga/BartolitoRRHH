@@ -28,6 +28,18 @@ public class RRHHController {
         return service.obtenerPermisoAUXRH(auth.getName());
     }
 
+    private Integer contextoMarcacion(Map<String, Object> body, String campo) {
+        Object valor = body.get(campo);
+        if (valor == null) throw new IllegalArgumentException("Falta " + campo);
+        int codigo = Integer.parseInt(valor.toString());
+        if (codigo <= 0) throw new IllegalArgumentException("Contexto inválido: " + campo);
+        return codigo;
+    }
+
+    private void bloquearRutaLegacyAUXRH() {
+        if (permisoAUXRH() != null) throw new org.springframework.web.server.ResponseStatusException(HttpStatus.FORBIDDEN, "Ruta no habilitada para AUXRH");
+    }
+
     public RRHHController(RRHHService service) {
 
         this.service = service;
@@ -1223,6 +1235,7 @@ public class RRHHController {
     @PostMapping("/marcaciones/validacion/guardar-historial")
     public ResponseEntity<Map<String, Object>> guardarHistorialValidacion(
             @RequestBody Map<String, Object> request) {
+        bloquearRutaLegacyAUXRH();
         Map<String, Object> respuesta = new LinkedHashMap<>();
         try {
             int grupo = Integer.parseInt(request.get("codiGrup").toString());
@@ -1258,6 +1271,7 @@ public class RRHHController {
             @RequestParam int codiGrup,
             @RequestParam String fecha_ini,
             @RequestParam String fecha_fin) {
+        bloquearRutaLegacyAUXRH();
 
         List<Map<String, Object>> data =
                 service.validacionMarcacionesVsTurnos(codiGrup, fecha_ini, fecha_fin);
@@ -1272,6 +1286,7 @@ public class RRHHController {
     // GET: /api/marcaciones/diarias?codiPers=60&fecha_ini=2026-01-02&fecha_fin=2026-01-02&codiGroup=2
     @GetMapping("/marcaciones/diarias")
     public ResponseEntity<Map<String, Object>> reporteDiario(@RequestParam int codiGrup, @RequestParam String fecha_ini, @RequestParam String fecha_fin, @RequestParam int reprocesar) {
+        bloquearRutaLegacyAUXRH();
         List<Map<String, Object>> data = service.marcacionesDiarias(codiGrup, fecha_ini, fecha_fin, reprocesar);
 
         Map<String, Object> response = new LinkedHashMap<>();
@@ -1284,6 +1299,7 @@ public class RRHHController {
     // GET: /api/marcaciones/diarias?codiPers=60&fecha_ini=2026-01-02&fecha_fin=2026-01-02&codiGroup=2
     @GetMapping("/marcaciones/diariasXMes")
     public ResponseEntity<Map<String, Object>> reporteDiarioXMes(@RequestParam int codiGrup, @RequestParam String fecha_ini, @RequestParam String fecha_fin, @RequestParam int reprocesar) {
+        bloquearRutaLegacyAUXRH();
         List<Map<String, Object>> data = service.marcacionesDiariasXMes(codiGrup, fecha_ini, fecha_fin, reprocesar);
 
         Map<String, Object> response = new LinkedHashMap<>();
@@ -1296,6 +1312,7 @@ public class RRHHController {
     @PutMapping("/marcacion/reprocesar-por-turno")
     public ResponseEntity<Map<String, Object>> reprocesarMarcacionPorTurno(
             @RequestBody Map<String, Object> requestBody) {
+        bloquearRutaLegacyAUXRH();
 
         Map<String, Object> response = new LinkedHashMap<>();
 
@@ -1332,6 +1349,7 @@ public class RRHHController {
     // GET: /api/reportes/asistencia/mensual?inicio=2025-12-01&fin=2025-12-31&codiGrup=1
     @GetMapping("/reportes/asistencia/mensual")
     public ResponseEntity<Map<String, Object>> reporteMensual(@RequestParam String inicio, @RequestParam String fin, @RequestParam int codiGrup) {
+        bloquearRutaLegacyAUXRH();
 
         List<Map<String, Object>> data = service.reporteAsistenciaMensual(inicio, fin, codiGrup);
 
@@ -1347,6 +1365,7 @@ public class RRHHController {
     // Si omites idEmpleado, trae a todos
     @GetMapping("/reportes/asistencia/diaria")
     public ResponseEntity<Map<String, Object>> reporteDiario(@RequestParam String fecha, @RequestParam(required = false) Integer idEmpleado) {
+        bloquearRutaLegacyAUXRH();
 
         List<Map<String, Object>> data = service.reporteAsistenciaDiaria(fecha, idEmpleado);
 
@@ -1358,9 +1377,10 @@ public class RRHHController {
     }
 
     @GetMapping("/reportes/marcaciones/diaria")
-    public ResponseEntity<Map<String, Object>> reporteMarcacionesDiario(@RequestParam String fecha, @RequestParam Integer idEmpleado) {
-
-        List<Map<String, Object>> data = service.reporteMarcacionesDiaria(fecha, idEmpleado);
+    public ResponseEntity<Map<String, Object>> reporteMarcacionesDiario(@RequestParam String fecha, @RequestParam Integer idEmpleado, @RequestParam(required=false) Integer codiGrup, @RequestParam(required=false) Integer codiServ) {
+        Integer aux = permisoAUXRH();
+        if ((aux != null || codiGrup != null || codiServ != null) && (codiGrup == null || codiServ == null)) throw new org.springframework.web.server.ResponseStatusException(HttpStatus.BAD_REQUEST, "Grupo y servicio requeridos");
+        List<Map<String, Object>> data = aux == null && codiGrup == null && codiServ == null ? service.reporteMarcacionesDiaria(fecha, idEmpleado) : service.reporteMarcacionesDiaria(fecha, idEmpleado, aux, codiGrup, codiServ);
 
         Map<String, Object> response = new LinkedHashMap<>();
         response.put("resultado", "ok");
@@ -1374,6 +1394,7 @@ public class RRHHController {
             @RequestParam String fecha,
             @RequestParam Integer codiGrup
     ) {
+        bloquearRutaLegacyAUXRH();
 
         List<Map<String, Object>> data =
                 service.reporteResumenDiarioServicio(fecha, codiGrup);
@@ -1388,6 +1409,7 @@ public class RRHHController {
     @PutMapping("/programacion/modificarMarcaciones")
     public ResponseEntity<Map<String, Object>> modificarMarcaciones(
             @RequestBody Map<String, Object> requestBody) {
+        bloquearRutaLegacyAUXRH();
 
         Map<String, Object> response = new LinkedHashMap<>();
 
@@ -1676,13 +1698,14 @@ public class RRHHController {
         Map<String, Object> response = new LinkedHashMap<>();
 
         try {
+            Integer aux = permisoAUXRH();
             Integer empId = Integer.parseInt(requestBody.get("emp_id").toString());
             String fecha = requestBody.get("fecha").toString();
             String hora = requestBody.get("hora").toString();
             Integer tipomarc = Integer.parseInt(requestBody.get("tipomarc").toString());
-            String usuacrea = requestBody.get("usuacrea").toString();
+            String usuacrea = aux == null && !requestBody.containsKey("codiGrup") && !requestBody.containsKey("codiServ") ? requestBody.get("usuacrea").toString() : String.valueOf(usuarioMarcacionAutenticado());
 
-            int resultado = service.agregarMarcacion(empId, fecha, hora, tipomarc, usuacrea);
+            int resultado = aux == null && !requestBody.containsKey("codiGrup") && !requestBody.containsKey("codiServ") ? service.agregarMarcacion(empId, fecha, hora, tipomarc, usuacrea) : service.agregarMarcacion(empId, fecha, hora, tipomarc, usuacrea, aux, contextoMarcacion(requestBody, "codiGrup"), contextoMarcacion(requestBody, "codiServ"));
 
             if (resultado > 0) {
                 response.put("resultado", "ok");
@@ -1714,11 +1737,12 @@ public class RRHHController {
         Map<String, Object> response = new LinkedHashMap<>();
 
         try {
+            Integer aux = permisoAUXRH();
             Integer id = Integer.parseInt(requestBody.get("id").toString());
             Integer tipomarc = Integer.parseInt(requestBody.get("tipomarc").toString());
-            String usuacrea = requestBody.get("usuacrea").toString();
+            String usuacrea = aux == null && !requestBody.containsKey("codiGrup") && !requestBody.containsKey("codiServ") ? requestBody.get("usuacrea").toString() : String.valueOf(usuarioMarcacionAutenticado());
 
-            int resultado = service.modificarMarcacion(id, tipomarc, usuacrea);
+            int resultado = aux == null && !requestBody.containsKey("codiGrup") && !requestBody.containsKey("codiServ") ? service.modificarMarcacion(id, tipomarc, usuacrea) : service.modificarMarcacion(id, tipomarc, usuacrea, aux, contextoMarcacion(requestBody, "codiGrup"), contextoMarcacion(requestBody, "codiServ"));
 
             if (resultado > 0) {
                 response.put("resultado", "ok");
@@ -1750,9 +1774,10 @@ public class RRHHController {
         Map<String, Object> response = new LinkedHashMap<>();
 
         try {
+            Integer aux = permisoAUXRH();
             Integer idMarcacion = Integer.parseInt(requestBody.get("idMarcacion").toString());
 
-            int resultado = service.eliminarMarcacion(idMarcacion);
+            int resultado = aux == null && !requestBody.containsKey("codiGrup") && !requestBody.containsKey("codiServ") ? service.eliminarMarcacion(idMarcacion) : service.eliminarMarcacion(idMarcacion, aux, contextoMarcacion(requestBody, "codiGrup"), contextoMarcacion(requestBody, "codiServ"));
 
             if (resultado > 0) {
                 response.put("resultado", "ok");
@@ -1783,6 +1808,7 @@ public class RRHHController {
         Map<String, Object> response = new LinkedHashMap<>();
 
         try {
+            Integer aux = permisoAUXRH();
             Integer codiGrup = Integer.parseInt(requestBody.get("codiGrup").toString());
             String fechProg = requestBody.get("fechProg").toString();
             Integer codiServ = Integer.parseInt(requestBody.get("codiServ").toString());
@@ -1797,16 +1823,7 @@ public class RRHHController {
                     ? requestBody.get("glosa").toString()
                     : null;
 
-            int resultado = service.agregarMarcacionFalta(
-                    codiGrup,
-                    fechProg,
-                    codiServ,
-                    codiPers,
-                    codiHora,
-                    usuacrea,
-                    tipoFalta,
-                    glosa
-            );
+            int resultado = service.agregarMarcacionFalta(codiGrup, fechProg, codiServ, codiPers, codiHora, aux == null ? usuacrea : aux, tipoFalta, glosa, aux);
 
             if (resultado == -1) {
                 response.put("resultado", "duplicado");
@@ -1843,17 +1860,13 @@ public class RRHHController {
         Map<String, Object> response = new LinkedHashMap<>();
 
         try {
+            Integer aux = permisoAUXRH();
             Integer codiGrup = Integer.parseInt(requestBody.get("codiGrup").toString());
             String fechProg = requestBody.get("fechProg").toString();
             Integer codiServ = Integer.parseInt(requestBody.get("codiServ").toString());
             Integer codiPers = Integer.parseInt(requestBody.get("codiPers").toString());
 
-            int resultado = service.eliminarMarcacionFalta(
-                    codiGrup,
-                    fechProg,
-                    codiServ,
-                    codiPers
-            );
+            int resultado = service.eliminarMarcacionFalta(codiGrup, fechProg, codiServ, codiPers, aux);
 
             if (resultado == -1) {
                 response.put("resultado", "no_existe");
@@ -1883,6 +1896,7 @@ public class RRHHController {
     public ResponseEntity<Map<String, Object>> obtenerMarcacionesReporte(
             @RequestParam String fechaInicio,
             @RequestParam String fechaFin) {
+        bloquearRutaLegacyAUXRH();
 
         Map<String, Object> response = new LinkedHashMap<>();
 
@@ -2094,7 +2108,7 @@ public class RRHHController {
             @RequestParam String fechProc) {
 
         List<Map<String, Object>> filas =
-                service.obtenerAsistenciaProcesada(codiGrup, fechProc);
+                service.obtenerAsistenciaProcesada(codiGrup, fechProc, permisoAUXRH());
 
         Map<String, Object> response = new LinkedHashMap<>();
         response.put("resultado", "ok");
@@ -2140,6 +2154,7 @@ public class RRHHController {
     @PostMapping("/marcaciones/validacion/consolidar")
     public ResponseEntity<Map<String, Object>> consolidarProgramacionValidada(
             @RequestBody Map<String, Object> request) {
+        bloquearRutaLegacyAUXRH();
         Map<String, Object> respuesta = new LinkedHashMap<>();
         try {
             int grupo = Integer.parseInt(request.get("codiGrup").toString());
@@ -2186,7 +2201,7 @@ public class RRHHController {
             @RequestParam int codiAsisProc) {
 
         List<Map<String, Object>> filas =
-                service.listarConsolidadoAsistencia(codiAsisProc);
+                service.listarConsolidadoAsistencia(codiAsisProc, permisoAUXRH());
 
         Map<String, Object> response = new LinkedHashMap<>();
         response.put("resultado", "ok");
@@ -2198,6 +2213,7 @@ public class RRHHController {
     @GetMapping("/asistencia-procesada/excel-programacion-integral")
     public ResponseEntity<Map<String, Object>> exportarProgramacionIntegral(
             @RequestParam("codiAsisProc") int codiAsisProc) {
+        bloquearRutaLegacyAUXRH();
 
         Map<String, Object> respuesta = new LinkedHashMap<>();
 
@@ -2258,7 +2274,7 @@ public class RRHHController {
             // El usuario se resuelve con el JWT; no se toma del cuerpo de la petición.
             return ResponseEntity.ok(service.guardarGeneralAtomico(
                     mes, empresaId, departamento, grupo, fecha, usuario, captura, decisiones,
-                    porTurno, tratamientosXml));
+                    porTurno, tratamientosXml, permisoAUXRH()));
         } catch (IllegalArgumentException | java.time.DateTimeException | NullPointerException e) {
             e.printStackTrace();
             respuesta.put("resultado", "error");
@@ -2274,7 +2290,8 @@ public class RRHHController {
                 if (causa instanceof java.sql.SQLException) {
                     java.sql.SQLException sql = (java.sql.SQLException) causa;
                     if ((sql.getErrorCode() >= 51401 && sql.getErrorCode() <= 51424)
-                            || (sql.getErrorCode() >= 51430 && sql.getErrorCode() <= 51436)) {
+                            || (sql.getErrorCode() >= 51430 && sql.getErrorCode() <= 51436)
+                            || (sql.getErrorCode() >= 51440 && sql.getErrorCode() <= 51449)) {
                         respuesta.put("resultado", "error");
                         respuesta.put("codigo", sql.getErrorCode());
                         respuesta.put("mensaje", sql.getMessage());
@@ -2336,7 +2353,7 @@ public class RRHHController {
             respuesta.put("mensaje", "Procesamiento invalido.");
             return ResponseEntity.badRequest().body(respuesta);
         }
-        List<Map<String, Object>> filas = service.obtenerTratamientosAsistencia(codiAsisProc);
+        List<Map<String, Object>> filas = service.obtenerTratamientosAsistencia(codiAsisProc, permisoAUXRH());
         respuesta.put("resultado", "ok");
         respuesta.put("guardado", !filas.isEmpty());
         respuesta.put("data", filas);
@@ -2367,7 +2384,7 @@ public class RRHHController {
             String tratamientosXml = filasAXml(body.get("tratamientos"), "tratamientos", "tratamiento",
                     new String[]{"codiPers", "tipoTratamiento"});
             return ResponseEntity.ok(service.guardarTratamientosAsistencia(
-                    proceso, usuario, capturaXml, tratamientosXml));
+                    proceso, usuario, capturaXml, tratamientosXml, permisoAUXRH()));
         } catch (IllegalArgumentException | NullPointerException e) {
             respuesta.put("resultado", "error");
             respuesta.put("mensaje", "Los datos de tratamiento son invalidos.");
@@ -2413,7 +2430,7 @@ public class RRHHController {
             return ResponseEntity.badRequest().body(respuesta);
         }
         respuesta.put("resultado", "ok");
-        respuesta.put("data", service.obtenerSaldosBolsaAsistencia(codiAsisProc));
+        respuesta.put("data", service.obtenerSaldosBolsaAsistencia(codiAsisProc, permisoAUXRH()));
         return ResponseEntity.ok(respuesta);
     }
 
@@ -2592,6 +2609,7 @@ public class RRHHController {
     @GetMapping("/asistencia-procesada/excel-marcaciones-sin-programacion")
     public ResponseEntity<?> listarMarcacionesSinProgramacion(
             @RequestParam Integer codiAsisProc) {
+        bloquearRutaLegacyAUXRH();
 
         try {
 
@@ -2618,6 +2636,7 @@ public class RRHHController {
             @RequestParam("codiMes") Integer codiMes,
             @RequestParam("fechaDesde") String fechaDesde,
             @RequestParam("fechaHasta") String fechaHasta) {
+        bloquearRutaLegacyAUXRH();
 
         Map<String, Object> response = new LinkedHashMap<>();
 
@@ -2683,6 +2702,102 @@ public class RRHHController {
         resultado.put("resultado", "ok");
         resultado.put("data", data);
         return ResponseEntity.ok(resultado);
+    }
+
+
+    private int usuarioMarcacionAutenticado() {
+        Authentication auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated() || auth instanceof org.springframework.security.authentication.AnonymousAuthenticationToken)
+            throw new org.springframework.web.server.ResponseStatusException(HttpStatus.UNAUTHORIZED, "Usuario no autenticado");
+        return service.obtenerCodigoUsuarioAutenticado(auth.getName());
+    }
+
+    private boolean estadoServicio(Map<String,Object> fila, String estado) {
+        return estado.equalsIgnoreCase(String.valueOf(fila.get("EstadoServicio")));
+    }
+
+    // Una consulta de alcance por usuario: jamás devuelve turnos de servicios ajenos.
+    // Las escrituras se validan de nuevo en el SP, no con el estado de esta respuesta.
+    @GetMapping("/asistencia/procesada/turnos-autorizados")
+    public ResponseEntity<Map<String, Object>> consultarTurnosAutorizados(
+            @RequestParam int codiGrup, @RequestParam String fechProc) {
+        Integer aux = permisoAUXRH();
+        String fecha = java.time.LocalDate.parse(fechProc).toString();
+        return ResponseEntity.ok(respuestaAlcanceServicio(codiGrup, fecha, aux, true));
+    }
+
+    private Map<String,Object> respuestaAlcanceServicio(int codiGrup, String fecha, Integer aux, boolean cargarPendientes) {
+        List<Map<String,Object>> servicios = service.listarServiciosProcesamiento(codiGrup, fecha, aux);
+        java.util.Set<String> autorizados = new java.util.HashSet<>();
+        java.util.Set<String> pendientes = new java.util.HashSet<>();
+        java.util.Set<String> cerrados = new java.util.HashSet<>();
+        java.util.Set<String> bloqueados = new java.util.HashSet<>();
+        for (Map<String,Object> x : servicios) {
+            String id = String.valueOf(x.get("codiServ"));
+            autorizados.add(id);
+            if (estadoServicio(x, "PROCESADO")) cerrados.add(id);
+            else if (estadoServicio(x, "PENDIENTE")) pendientes.add(id);
+            else bloqueados.add(id);
+        }
+        List<Map<String,Object>> guardadas = new java.util.ArrayList<>();
+        List<Map<String,Object>> filas = new java.util.ArrayList<>();
+        List<Map<String,Object>> validacion = new java.util.ArrayList<>();
+        if (!cerrados.isEmpty() || !bloqueados.isEmpty()) {
+            for (Map<String,Object> r : service.obtenerAsistenciaProcesada(codiGrup, fecha, aux)) {
+                String id = String.valueOf(r.get("codiServ"));
+                if (!autorizados.contains(id)) throw new org.springframework.web.server.ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Respuesta de detalle fuera del alcance");
+                if (cerrados.contains(id) || bloqueados.contains(id)) guardadas.add(r);
+            }
+        }
+        if (cargarPendientes && !pendientes.isEmpty()) {
+            for (Map<String,Object> r : service.consultarTurnosAutorizados(codiGrup, fecha, aux)) {
+                String id = String.valueOf(r.get("codiServ"));
+                if (!autorizados.contains(id)) throw new org.springframework.web.server.ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Respuesta diaria fuera del alcance");
+                if (pendientes.contains(id)) filas.add(r);
+            }
+        }
+        Map<String,Object> respuesta = new LinkedHashMap<>();
+        respuesta.put("resultado", "ok");
+        respuesta.put("data", filas);
+        respuesta.put("guardadas", guardadas);
+        respuesta.put("validacion", validacion);
+        respuesta.put("servicios", servicios);
+        respuesta.put("bloqueados", bloqueados);
+        return respuesta;
+    }
+
+    @PostMapping("/asistencia/procesada/preparar")
+    public ResponseEntity<Map<String,Object>> prepararAsistenciaPorServicio(
+            @RequestParam int codiGrup, @RequestParam String fechProc) {
+        Integer aux = permisoAUXRH();
+        String fecha = java.time.LocalDate.parse(fechProc).toString();
+        try {
+            int usuario = usuarioMarcacionAutenticado();
+            Map<String,Object> validacion = service.validarPendientesPorServicio(codiGrup, fecha, usuario, aux);
+            boolean sinIncidencias = validacion.get("validacion") instanceof List && ((List<?>) validacion.get("validacion")).isEmpty();
+            Map<String,Object> cuerpo = respuestaAlcanceServicio(codiGrup, fecha, aux, sinIncidencias);
+            cuerpo.put("validacion", validacion.get("validacion"));
+            return ResponseEntity.ok(cuerpo);
+        } catch (IllegalStateException ex) {
+            Map<String,Object> respuesta = new LinkedHashMap<>();
+            respuesta.put("resultado", "error"); respuesta.put("mensaje", ex.getMessage());
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(respuesta);
+        } catch (org.springframework.dao.DataAccessException ex) {
+            Map<String,Object> respuesta = new LinkedHashMap<>(); respuesta.put("resultado", "error");
+            Throwable causa = ex;
+            while (causa != null) {
+                if (causa instanceof java.sql.SQLException) {
+                    java.sql.SQLException sql = (java.sql.SQLException) causa;
+                    if (sql.getErrorCode() >= 51000 && sql.getErrorCode() <= 51049) {
+                        respuesta.put("codigo", sql.getErrorCode()); respuesta.put("mensaje", sql.getMessage());
+                        return ResponseEntity.status(HttpStatus.CONFLICT).body(respuesta);
+                    }
+                }
+                causa = causa.getCause();
+            }
+            ex.printStackTrace(); respuesta.put("mensaje", "No se pudo preparar la asistencia. Verifique los SP protegidos y el log SQL.");
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(respuesta);
+        }
     }
 
 }
