@@ -819,6 +819,17 @@ public class RRHHService {
             String fechaDesde,
             String fechaHasta) {
 
+        return obtenerAsistenciaProcesadaReporteRango(EmpresaId, codiDepa, codiGrup, codiMes, fechaDesde, fechaHasta, null);
+    }
+
+    public List<Map<String, Object>> obtenerAsistenciaProcesadaReporteRango(
+            String EmpresaId,
+            Integer codiDepa,
+            Integer codiGrup,
+            Integer codiMes,
+            String fechaDesde,
+            String fechaHasta, Integer aux) {
+
         java.time.LocalDate desde;
         java.time.LocalDate hasta;
 
@@ -852,7 +863,7 @@ public class RRHHService {
                 codiGrup,
                 codiMes,
                 fechaDesde,
-                fechaHasta
+                fechaHasta, aux
         );
     }
 
@@ -926,4 +937,12 @@ public class RRHHService {
         return repository.obtenerSaldosBolsaAsistencia(proceso, aux);
     }
 
+
+    public List<Map<String, Object>> guardarConsolidadoExcel(int proceso, String username) {
+        return repository.guardarConsolidadoExcel(proceso, username);
+    }
+
+    public List<Map<String, Object>> listarMarcacionesSinProgramacion(Integer codiAsisProc, Integer aux) {
+        return repository.listarMarcacionesSinProgramacion(codiAsisProc, aux);
+    }
 }

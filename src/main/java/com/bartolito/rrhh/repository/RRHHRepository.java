@@ -1146,9 +1146,9 @@ public class RRHHRepository {
             for (Map<String,Object> r : servicios) {
                 String estado = String.valueOf(r.get("EstadoServicio"));
                 if ("PENDIENTE".equalsIgnoreCase(estado)) {
-                    Object turnos = r.get("TotalTurnos");
-                    if (turnos == null || !(turnos instanceof Number) || ((Number) turnos).intValue() > 0)
-                        pendientes.add(((Number) r.get("codiServ")).intValue());
+                    // TotalTurnos cuenta el historial validado, no la programación pendiente.
+                    // Un servicio autorizado sin historial también debe pasar por validación.
+                    pendientes.add(((Number) r.get("codiServ")).intValue());
                 } else if (!"PROCESADO".equalsIgnoreCase(estado)) bloqueado = true;
             }
             List<Map<String,Object>> validacion = new java.util.ArrayList<>();
@@ -1206,4 +1206,146 @@ public class RRHHRepository {
         return sigoldJdbc.queryForList(sql, aux, proceso, aux);
     }
 
+
+    // Consolidado para Excel: identidad y grupo recuperados de LOLFAR en el servidor.
+    public List<Map<String, Object>> guardarConsolidadoExcel(int proceso, String username) {
+        List<Map<String, Object>> usuarios = lolfarJdbc.queryForList(
+                "SELECT usecod, grucod FROM dbo.usuarios WHERE UPPER(LTRIM(RTRIM(useusr))) = UPPER(?) AND estado = 'S'", username);
+        if (usuarios.size() != 1 || usuarios.get(0).get("usecod") == null || usuarios.get(0).get("grucod") == null)
+            throw new IllegalStateException("No se identifico el usuario activo y su grupo.");
+        Map<String, Object> usuario = usuarios.get(0);
+        int codigo = ((Number) usuario.get("usecod")).intValue();
+        Integer aux = "AUXRH".equalsIgnoreCase(usuario.get("grucod").toString().trim()) ? codigo : null;
+        return sigoldJdbc.queryForList("EXEC dbo.sp_bart_rrhh_asistencia_consolidado_guardar_excel @codiAsisProc=?, @usuaRegi=?, @usecodAUXRH=?",
+                proceso, codigo, aux);
+    }
+
+    // Exportaciones AUXRH: identidad tomada del JWT/LOLFAR por el Controller.
+    // La lista autorizada se calcula en SIGOLD y nunca se entrega al cliente el resultado sin filtrar.
+    private static final String ALCANCE_EXPORTACION =
+            " JOIN dbo.bart_rrhh_asistencia_procesada_servicio z ON z.codiAsisProc=c.codiAsisProc AND z.estadoProc='C' "
+                    + " JOIN dbo.bart_rrhh_asis_programacion_cabecera pc ON pc.codiGrup=c.codiGrup AND pc.codiMes=c.codiMes AND pc.EmpresaId=c.EmpresaId AND pc.codiDepa=c.codiDepa AND pc.anulProg=0 "
+                    + " JOIN dbo.bart_rrhh_asis_programacion_cabecera_servicio ps ON ps.codiGrup=pc.codiGrup AND ps.codiServ=z.codiServ "
+                    + " JOIN dbo.bart_rrhh_servicio s ON s.codiServ=z.codiServ AND s.codiDepa=c.codiDepa AND s.anulServ=0 "
+                    + " JOIN dbo.bart_rrhh_departamento dp ON dp.codiDepa=c.codiDepa AND dp.EmpresaId=c.EmpresaId AND dp.teneActv=1 "
+                    + " JOIN dbo.Empresa e ON e.EmpresaId=c.EmpresaId AND e.HabilitadoParaRRHH=1 "
+                    + " JOIN dbo.bart_rrhh_permisos_procesamiento p ON p.codiServ=z.codiServ AND p.usecod=? AND p.grucod='AUXRH' AND p.activo=1 ";
+
+    private org.springframework.transaction.support.TransactionTemplate transaccionReporteAUXRH() {
+        org.springframework.jdbc.datasource.DataSourceTransactionManager gestor =
+                new org.springframework.jdbc.datasource.DataSourceTransactionManager(sigoldJdbc.getDataSource());
+        org.springframework.transaction.support.TransactionTemplate tx = new org.springframework.transaction.support.TransactionTemplate(gestor);
+        tx.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_SERIALIZABLE);
+        tx.setReadOnly(true);
+        return tx;
+    }
+
+    // Conserva los SP instalados y sus cálculos. Si admiten ámbito, se envía también al SP.
+    // La verificación adicional por identificadores es obligatoria aun cuando el SP acepte ámbito.
+    private List<Map<String,Object>> ejecutarReporteAUXRH(String nombre, String argumentos, Integer aux, Object... valores) {
+        List<String> parametros = sigoldJdbc.queryForList(
+                "SELECT LOWER(name) FROM sys.parameters WHERE object_id=OBJECT_ID(?)", String.class, nombre);
+        if (parametros.isEmpty()) throw new IllegalStateException("No se pudo verificar el procedimiento del reporte.");
+        List<Object> args = new java.util.ArrayList<>(java.util.Arrays.asList(valores));
+        String sql = "EXEC " + nombre + " " + argumentos;
+        if (parametros.contains("@usecodauxrh")) {
+            sql += ", @usecodAUXRH=?";
+            args.add(aux);
+            if (parametros.contains("@codiserv")) sql += ", @codiServ=NULL";
+        }
+        return sigoldJdbc.queryForList(sql, args.toArray());
+    }
+
+    private static Integer codigoReporte(Object valor) {
+        if (valor == null) return null;
+        try { return Integer.valueOf(valor.toString()); }
+        catch (NumberFormatException ex) { return null; }
+    }
+
+    private static String fechaReporte(Object valor) {
+        String fecha = valor == null ? "" : valor.toString();
+        return fecha.length() >= 10 ? fecha.substring(0, 10) : fecha;
+    }
+
+    private static boolean mismoCodigoReporte(Object a, Object b) {
+        Integer x = codigoReporte(a), y = codigoReporte(b);
+        return x != null && x.equals(y);
+    }
+
+    private static Map<String,Object> camposReporte(Map<String,Object> fila, String... campos) {
+        Map<String,Object> salida = new java.util.LinkedHashMap<>();
+        for (String campo : campos) salida.put(campo, fila.get(campo));
+        return salida;
+    }
+
+    public List<Map<String,Object>> obtenerAsistenciaProcesadaReporteRango(String empresa, Integer depa,
+                                                                           Integer grupo, Integer mes, String desde, String hasta, Integer aux) {
+        if (aux == null) return obtenerAsistenciaProcesadaReporteRango(empresa, depa, grupo, mes, desde, hasta);
+        return transaccionReporteAUXRH().execute(status -> {
+            String sql = "SELECT DISTINCT d.codiAsisProcDeta,d.codiPers,d.codiServ,c.fechProc "
+                    + "FROM dbo.bart_rrhh_asistencia_procesada_cabecera c " + ALCANCE_EXPORTACION
+                    + "JOIN dbo.bart_rrhh_asistencia_procesada_detalle d ON d.codiAsisProc=c.codiAsisProc AND d.codiServ=z.codiServ "
+                    + "WHERE c.estadoProc IN ('P','C') AND c.EmpresaId=? AND c.codiDepa=? AND c.codiGrup=? AND c.codiMes=? AND c.fechProc BETWEEN ? AND ?";
+            java.sql.Date ini = java.sql.Date.valueOf(desde), fin = java.sql.Date.valueOf(hasta);
+            Map<Integer,Map<String,Object>> autorizados = new java.util.HashMap<>();
+            for (Map<String,Object> fila : sigoldJdbc.queryForList(sql, aux, empresa, depa, grupo, mes, ini, fin)) {
+                autorizados.put(codigoReporte(fila.get("codiAsisProcDeta")), fila);
+            }
+            List<Map<String,Object>> salida = new java.util.ArrayList<>();
+            if (autorizados.isEmpty()) return salida;
+            List<Map<String,Object>> filas = ejecutarReporteAUXRH("dbo.sp_bart_rrhh_asistencia_procesada_reporte_rango",
+                    "@EmpresaId=?, @codiDepa=?, @codiGrup=?, @codiMes=?, @fechaDesde=?, @fechaHasta=?", aux,
+                    empresa, depa, grupo, mes, ini, fin);
+            for (Map<String,Object> fila : filas) {
+                Integer id = codigoReporte(fila.get("codiAsisProcDeta"));
+                if (id == null) throw new IllegalStateException("El reporte no identifica el detalle de asistencia.");
+                Map<String,Object> autorizado = autorizados.get(id);
+                if (autorizado == null || !mismoCodigoReporte(fila.get("codiPers"), autorizado.get("codiPers"))
+                        || !mismoCodigoReporte(fila.get("codiServ"), autorizado.get("codiServ"))
+                        || !fechaReporte(fila.get("fechProc")).equals(fechaReporte(autorizado.get("fechProc")))) continue;
+                salida.add(camposReporte(fila, "codiAsisProcDeta", "codiPers", "nombre", "codiServ", "nombServ",
+                        "fechProc", "origenHorario", "minutosIncidencia", "minutosInasistencia", "saldoBolsaHoras"));
+            }
+            return salida;
+        });
+    }
+
+    public List<Map<String,Object>> listarMarcacionesSinProgramacion(Integer proceso, Integer aux) {
+        if (aux == null) return listarMarcacionesSinProgramacion(proceso);
+        return transaccionReporteAUXRH().execute(status -> {
+            // Una persona sin turno diario requiere evidencia inequívoca de pertenencia.
+            // Se consideran el mes completo y sus días vecinos para excluir traslados y cruces de medianoche.
+            String sql = ";WITH Contexto AS (SELECT codiAsisProc, codiGrup, fechProc, "
+                    + "DATEADD(day,-1,DATEADD(day,1-DAY(fechProc),fechProc)) AS desde, "
+                    + "DATEADD(month,1,DATEADD(day,1-DAY(fechProc),fechProc)) AS hasta "
+                    + "FROM dbo.bart_rrhh_asistencia_procesada_cabecera WHERE codiAsisProc=? AND estadoProc IN ('P','C')), "
+                    + "Asignaciones AS ( "
+                    + "SELECT h.codiPers,ISNULL(h.codiGrup,0) AS g,ISNULL(h.codiServ,0) AS s FROM dbo.bart_rrhh_asis_personal_horario h CROSS JOIN Contexto x WHERE h.fechProg BETWEEN x.desde AND x.hasta "
+                    + "UNION SELECT h.codiPers,ISNULL(h.codiGrup,0),ISNULL(h.codiServ,0) FROM dbo.vw_bart_rrhh_asis_personal_horario_final h CROSS JOIN Contexto x WHERE h.fechProg BETWEEN x.desde AND x.hasta "
+                    + "UNION SELECT v.codiPers,ISNULL(v.codiGrup,0),ISNULL(v.codiServ,0) FROM dbo.bart_rrhh_programacion_validadas v CROSS JOIN Contexto x WHERE v.fechProg BETWEEN x.desde AND x.hasta "
+                    + "UNION SELECT dt.codiPers,ISNULL(ca.codiGrup,0),ISNULL(dt.codiServ,0) FROM dbo.bart_rrhh_asistencia_procesada_detalle dt JOIN dbo.bart_rrhh_asistencia_procesada_cabecera ca ON ca.codiAsisProc=dt.codiAsisProc CROSS JOIN Contexto x WHERE ca.fechProc BETWEEN x.desde AND x.hasta "
+                    + "UNION SELECT ex.codiPers,ISNULL(px.codiGrup,0),ISNULL(ex.codiServ,0) FROM dbo.bar_rrhh_horario_extraordinario ex LEFT JOIN dbo.bart_rrhh_asis_programacion_cabecera px ON px.codiDepa=ex.codiDepa AND px.codiMes=YEAR(ex.fechHoraextr)*100+MONTH(ex.fechHoraextr) AND px.anulProg=0 CROSS JOIN Contexto x WHERE ex.anulExtr=0 AND ex.fechHoraextr BETWEEN x.desde AND x.hasta), "
+                    + "Unicos AS (SELECT codiPers,MIN(g) AS g,MIN(s) AS s FROM Asignaciones GROUP BY codiPers HAVING COUNT(*)=1 AND MIN(g)>0 AND MIN(s)>0) "
+                    + "SELECT DISTINCT u.codiPers,z.codiServ,s.nombServ,c.fechProc FROM dbo.bart_rrhh_asistencia_procesada_cabecera c "
+                    + ALCANCE_EXPORTACION + "JOIN Unicos u ON u.g=c.codiGrup AND u.s=z.codiServ "
+                    + "WHERE c.codiAsisProc=? AND c.estadoProc IN ('P','C')";
+            Map<Integer,Map<String,Object>> autorizados = new java.util.HashMap<>();
+            for (Map<String,Object> fila : sigoldJdbc.queryForList(sql, proceso, aux, proceso)) {
+                autorizados.put(codigoReporte(fila.get("codiPers")), fila);
+            }
+            List<Map<String,Object>> salida = new java.util.ArrayList<>();
+            if (autorizados.isEmpty()) return salida;
+            List<Map<String,Object>> filas = ejecutarReporteAUXRH("dbo.sp_bart_rrhh_marcaciones_sin_programacion_listar", "@codiAsisProc=?", aux, proceso);
+            for (Map<String,Object> fila : filas) {
+                Map<String,Object> autorizado = autorizados.get(codigoReporte(fila.get("codiPers")));
+                if (autorizado == null || !fechaReporte(fila.get("fecha")).equals(fechaReporte(autorizado.get("fechProc")))) continue;
+                Object nombre = fila.get("nombServ"), esperado = autorizado.get("nombServ");
+                if (nombre == null || esperado == null || !nombre.toString().trim().equalsIgnoreCase(esperado.toString().trim())) continue;
+                if (fila.get("codiServ") != null && !mismoCodigoReporte(fila.get("codiServ"), autorizado.get("codiServ"))) continue;
+                salida.add(camposReporte(fila, "codiPers", "nombre", "nombServ", "fecha", "ingreso", "salida",
+                        "horaSinClasificar", "minutosPermanencia", "tiempoPermanencia", "observacion"));
+            }
+            return salida;
+        });
+    }
 }

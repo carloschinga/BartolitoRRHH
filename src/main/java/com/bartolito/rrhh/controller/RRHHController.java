@@ -2609,14 +2609,14 @@ public class RRHHController {
     @GetMapping("/asistencia-procesada/excel-marcaciones-sin-programacion")
     public ResponseEntity<?> listarMarcacionesSinProgramacion(
             @RequestParam Integer codiAsisProc) {
-        bloquearRutaLegacyAUXRH();
+        Integer aux = permisoAUXRH();
 
         try {
 
             return ResponseEntity.ok(Map.of(
                     "resultado", "ok",
                     "data", service.listarMarcacionesSinProgramacion(
-                            codiAsisProc)
+                            codiAsisProc, aux)
             ));
 
         } catch (Exception e) {
@@ -2636,7 +2636,7 @@ public class RRHHController {
             @RequestParam("codiMes") Integer codiMes,
             @RequestParam("fechaDesde") String fechaDesde,
             @RequestParam("fechaHasta") String fechaHasta) {
-        bloquearRutaLegacyAUXRH();
+        Integer aux = permisoAUXRH();
 
         Map<String, Object> response = new LinkedHashMap<>();
 
@@ -2649,7 +2649,7 @@ public class RRHHController {
                             codiGrup,
                             codiMes,
                             fechaDesde,
-                            fechaHasta
+                            fechaHasta, aux
                     );
 
             response.put("resultado", "ok");
@@ -2797,6 +2797,53 @@ public class RRHHController {
             }
             ex.printStackTrace(); respuesta.put("mensaje", "No se pudo preparar la asistencia. Verifique los SP protegidos y el log SQL.");
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(respuesta);
+        }
+    }
+
+
+    @PostMapping("/asistencia-procesada/consolidado/excel")
+    public ResponseEntity<Map<String, Object>> guardarConsolidadoExcel(
+            @RequestBody Map<String, Object> body, Authentication authentication) {
+        Map<String, Object> respuesta = new LinkedHashMap<>();
+        if (authentication == null || !authentication.isAuthenticated()
+                || authentication instanceof org.springframework.security.authentication.AnonymousAuthenticationToken) {
+            respuesta.put("resultado", "error");
+            respuesta.put("mensaje", "Usuario no autenticado.");
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(respuesta);
+        }
+        try {
+            int proceso = contextoMarcacion(body, "codiAsisProc");
+            List<Map<String, Object>> filas = service.guardarConsolidadoExcel(proceso, authentication.getName());
+            respuesta.put("resultado", "ok");
+            respuesta.put("data", filas);
+            return ResponseEntity.ok(respuesta);
+        } catch (IllegalArgumentException e) {
+            respuesta.put("resultado", "error");
+            respuesta.put("mensaje", "Procesamiento invalido.");
+            return ResponseEntity.badRequest().body(respuesta);
+        } catch (IllegalStateException e) {
+            respuesta.put("resultado", "error");
+            respuesta.put("mensaje", "No se identifico un usuario activo y unico.");
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(respuesta);
+        } catch (org.springframework.dao.DataAccessException e) {
+            Throwable causa = e;
+            while (causa != null) {
+                if (causa instanceof java.sql.SQLException) {
+                    java.sql.SQLException sql = (java.sql.SQLException) causa;
+                    if (sql.getErrorCode() >= 51901 && sql.getErrorCode() <= 51912) {
+                        respuesta.put("resultado", "error");
+                        respuesta.put("codigo", sql.getErrorCode());
+                        respuesta.put("mensaje", sql.getMessage());
+                        return ResponseEntity.status(sql.getErrorCode() == 51906 || sql.getErrorCode() == 51907
+                                ? HttpStatus.FORBIDDEN : HttpStatus.CONFLICT).body(respuesta);
+                    }
+                }
+                causa = causa.getCause();
+            }
+            e.printStackTrace();
+            respuesta.put("resultado", "error");
+            respuesta.put("mensaje", "No se pudo guardar o consultar el consolidado. Revise el log SQL.");
+            return ResponseEntity.internalServerError().body(respuesta);
         }
     }
 
