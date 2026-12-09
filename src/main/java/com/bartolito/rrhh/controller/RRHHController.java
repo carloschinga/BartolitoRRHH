@@ -2698,6 +2698,8 @@ public class RRHHController {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("servicios", servicios);
         data.put("esAUXRH", usecodAUXRH != null);
+        data.put("permisoPiloto", usecodAUXRH != null || usuarioMarcacionAutenticado() == 1374);
+        data.put("tienePermisos", !service.permisosJornadaPiloto(codiGrup, java.time.LocalDate.parse(fechProc).toString(), usecodAUXRH).isEmpty());
         Map<String, Object> resultado = new LinkedHashMap<>();
         resultado.put("resultado", "ok");
         resultado.put("data", data);
@@ -2763,6 +2765,17 @@ public class RRHHController {
         respuesta.put("validacion", validacion);
         respuesta.put("servicios", servicios);
         respuesta.put("bloqueados", bloqueados);
+        List<Map<String,Object>> permisos = new java.util.ArrayList<>();
+        for (Map<String,Object> p : service.permisosJornadaPiloto(codiGrup, fecha, aux)) {
+            if (!autorizados.contains(String.valueOf(p.get("codiServ")))) continue;
+            Map<String,Object> m = new LinkedHashMap<>();
+            for (String k : new String[]{"IdPermiso","codiPers","codiServ","codiGrup","minutosPermiso","tipoTratamiento","codiTipoPermiso","nombTipoPermiso"}) m.put(k,p.get(k));
+            m.put("fecha",fecha);
+            m.put("horaInicio", horaPermisoTexto(p.get("horaInicioPermiso")));
+            m.put("horaFin", horaPermisoTexto(p.get("horaFinPermiso")));
+            permisos.add(m);
+        }
+        respuesta.put("permisos", permisos);
         return respuesta;
     }
 
@@ -2788,7 +2801,7 @@ public class RRHHController {
             while (causa != null) {
                 if (causa instanceof java.sql.SQLException) {
                     java.sql.SQLException sql = (java.sql.SQLException) causa;
-                    if (sql.getErrorCode() >= 51000 && sql.getErrorCode() <= 51049) {
+                    if ((sql.getErrorCode() >= 51000 && sql.getErrorCode() <= 51049) || (sql.getErrorCode() >= 52000 && sql.getErrorCode() <= 52899)) {
                         respuesta.put("codigo", sql.getErrorCode()); respuesta.put("mensaje", sql.getMessage());
                         return ResponseEntity.status(HttpStatus.CONFLICT).body(respuesta);
                     }
@@ -2847,4 +2860,63 @@ public class RRHHController {
         }
     }
 
+
+    private String horaPermisoTexto(Object v) {
+        if (v instanceof java.sql.Timestamp) return ((java.sql.Timestamp)v).toLocalDateTime().toLocalTime().toString().substring(0,5);
+        if (v instanceof java.time.LocalDateTime) return ((java.time.LocalDateTime)v).toLocalTime().toString().substring(0,5);
+        String s=String.valueOf(v);
+        java.util.regex.Matcher m=java.util.regex.Pattern.compile("[ T](\\d{2}:\\d{2})").matcher(s);
+        return m.find()?m.group(1):"";
+    }
+
+    private int actorPermisoPiloto(Integer aux) {
+        int actor=usuarioMarcacionAutenticado();
+        if ((aux==null && actor!=1374) || (aux!=null && actor!=aux))
+            throw new org.springframework.web.server.ResponseStatusException(HttpStatus.FORBIDDEN,"Usuario no habilitado para el piloto de permisos.");
+        return actor;
+    }
+
+    @GetMapping("/asistencia/permisos/piloto")
+    public ResponseEntity<Map<String,Object>> consultarPermisoPiloto(@RequestParam int codiGrup,
+                                                                     @RequestParam String fecha,@RequestParam int codiServ,@RequestParam int codiPers) {
+        Integer aux=permisoAUXRH(); int actor=actorPermisoPiloto(aux);
+        try {
+            Map<String,Object> fila=service.operarPermisoPiloto("C",codiGrup,java.time.LocalDate.parse(fecha).toString(),codiServ,codiPers,actor,aux,null,null,null,null,null,null);
+            return ResponseEntity.ok(Map.of("resultado","ok","data",fila,"tipos",service.tiposPermisoPiloto()));
+        } catch (Exception e) { return errorPermisoPiloto(e); }
+    }
+
+    @PostMapping("/asistencia/permisos/piloto")
+    public ResponseEntity<Map<String,Object>> guardarPermisoPiloto(@RequestBody Map<String,Object> b) {
+        Integer aux=permisoAUXRH(); int actor=actorPermisoPiloto(aux);
+        try {
+            int grupo=contextoMarcacion(b,"codiGrup"), serv=contextoMarcacion(b,"codiServ"), pers=contextoMarcacion(b,"codiPers");
+            String fecha=java.time.LocalDate.parse(String.valueOf(b.get("fecha"))).toString();
+            Integer id=b.get("IdPermiso")==null?null:contextoMarcacion(b,"IdPermiso");
+            boolean anular=Boolean.TRUE.equals(b.get("anular"));
+            String ini=anular?null:String.valueOf(b.get("horaInicio")),fin=anular?null:String.valueOf(b.get("horaFin"));
+            String tipo=anular?null:String.valueOf(b.get("tipoTratamiento"));
+            String obs=b.get("observacion")==null?null:String.valueOf(b.get("observacion"));
+            if (!anular && (!ini.matches("[0-2][0-9]:[0-5][0-9]") || !fin.matches("[0-2][0-9]:[0-5][0-9]") || !("P".equals(tipo)||"B".equals(tipo)))) throw new IllegalArgumentException("Horas o tratamiento invalidos.");
+            if(obs!=null && obs.length()>250) throw new IllegalArgumentException("Observacion demasiado larga.");
+            Integer codiTipoPermiso=anular?null:contextoMarcacion(b,"codiTipoPermiso");
+            if (!anular && (codiTipoPermiso==null || codiTipoPermiso<=0)) throw new IllegalArgumentException("Seleccione el tipo de permiso.");
+            Map<String,Object> fila=service.operarPermisoPiloto(anular?"A":"G",grupo,fecha,serv,pers,actor,aux,id,ini,fin,tipo,obs,codiTipoPermiso);
+            return ResponseEntity.ok(Map.of("resultado","ok","data",fila));
+        } catch(Exception e) { return errorPermisoPiloto(e); }
+    }
+    private ResponseEntity<Map<String,Object>> errorPermisoPiloto(Exception e) {
+        Throwable x=e;
+        while(x!=null) {
+            if(x instanceof java.sql.SQLException) {
+                java.sql.SQLException q=(java.sql.SQLException)x;
+                if(q.getErrorCode()>=52000 && q.getErrorCode()<=52899)
+                    return ResponseEntity.status(q.getErrorCode()==52805||q.getErrorCode()==52005?HttpStatus.FORBIDDEN:HttpStatus.CONFLICT)
+                            .body(Map.of("resultado","error","mensaje",q.getMessage(),"codigo",q.getErrorCode()));
+            }
+            x=x.getCause();
+        }
+        if(e instanceof IllegalArgumentException) return ResponseEntity.badRequest().body(Map.of("resultado","error","mensaje","Datos de permiso invalidos."));
+        e.printStackTrace(); return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of("resultado","error","mensaje","No se pudo completar la operacion del permiso. Revise el log."));
+    }
 }

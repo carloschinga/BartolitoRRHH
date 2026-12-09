@@ -410,16 +410,16 @@ public class RRHHRepository {
             String fecha_ini,
             String fecha_fin) {
 
-        String sql = "EXEC sp_bart_rrhh_validacion_marcaciones_vs_turnos ?, ?, ?";
+        String sql = "EXEC dbo.sp_bart_rrhh_validacion_marcaciones_vs_turnos @codiGrup=?, @fecha_ini=?, @fecha_fin=?, @usuario=?";
 
-        return sigoldJdbc.queryForList(sql, codiGrup, fecha_ini, fecha_fin);
+        return sigoldJdbc.queryForList(sql, codiGrup, fecha_ini, fecha_fin, actorPermisoSesion());
     }
 
     public List<Map<String, Object>> marcacionesDiarias( int codiGrup, String fecha_ini, String fecha_fin, int reprocesar) {
         // EXEC sp_bart_rrhh_asis_asistencia_diaria '2025-12-01', 123
-        String sql = "EXEC sp_bart_rrhh_marcaciones_diaria ?, ?, ?, ?";
+        String sql = "EXEC dbo.sp_bart_rrhh_marcaciones_diaria @codiGrup=?, @fecha_ini=?, @fecha_fin=?, @reprocesar=?, @usuario=?";
 
-        return sigoldJdbc.queryForList(sql, codiGrup, fecha_ini, fecha_fin, reprocesar);
+        return sigoldJdbc.queryForList(sql, codiGrup, fecha_ini, fecha_fin, reprocesar, actorPermisoSesion());
     }
     public List<Map<String, Object>> marcacionesDiariasXMes( int codiGrup, String fecha_ini, String fecha_fin, int reprocesar) {
         // EXEC sp_bart_rrhh_asis_asistencia_diaria '2025-12-01', 123
@@ -1060,7 +1060,46 @@ public class RRHHRepository {
 
     // Consulta AUXRH de todos sus servicios autorizados.
     public List<Map<String, Object>> consultarTurnosAutorizados(int grupo, String fecha, Integer usuario) {
-        return sigoldJdbc.queryForList("EXEC dbo.sp_bart_rrhh_marcaciones_diaria @codiGrup=?, @fecha_ini=?, @fecha_fin=?, @reprocesar=0, @usecodAUXRH=?, @codiServ=NULL", grupo, fecha, fecha, usuario);
+        List<Map<String, Object>> filas = sigoldJdbc.queryForList("EXEC dbo.sp_bart_rrhh_marcaciones_diaria @codiGrup=?, @fecha_ini=?, @fecha_fin=?, @reprocesar=0, @usecodAUXRH=?, @codiServ=NULL, @usuario=?", grupo, fecha, fecha, usuario, actorPermisoSesion());
+        agregarIndicadorFaltaRegistrada(filas, grupo, fecha, usuario);
+        return filas;
+    }
+
+    // Indicador exclusivamente visual: consulta la falta registrada, no la ausencia calculada.
+    // Se enriquece únicamente el conjunto de filas devuelto por los SP protegidos.
+    private void agregarIndicadorFaltaRegistrada(List<Map<String, Object>> filas,
+                                                 int grupo, String fecha, Integer aux) {
+        if (filas.isEmpty()) return;
+        java.util.Set<Integer> servicios = new java.util.LinkedHashSet<>();
+        for (Map<String, Object> fila : filas) {
+            fila.put("faltaRegistrada", false);
+            Object servicio = fila.get("codiServ");
+            if (servicio instanceof Number && ((Number) servicio).intValue() > 0) {
+                servicios.add(((Number) servicio).intValue());
+            }
+        }
+        if (servicios.isEmpty()) return;
+        String placeholders = String.join(",", java.util.Collections.nCopies(servicios.size(), "?"));
+        String sql = "SELECT DISTINCT f.codiServ, f.codiPers "
+                + "FROM dbo.bart_rrhh_marcaciones_falta f "
+                + "WHERE f.codiGrup=? AND f.fechProg=? AND f.codiServ IN (" + placeholders + ")";
+        List<Object> parametros = new java.util.ArrayList<>();
+        parametros.add(grupo);
+        parametros.add(java.sql.Date.valueOf(fecha));
+        parametros.addAll(servicios);
+        if (aux != null) {
+            sql += " AND EXISTS (SELECT 1 FROM dbo.bart_rrhh_permisos_procesamiento p "
+                    + "WHERE p.usecod=? AND p.grucod='AUXRH' AND p.activo=1 AND p.codiServ=f.codiServ)";
+            parametros.add(aux);
+        }
+        java.util.Set<String> faltas = new java.util.HashSet<>();
+        for (Map<String, Object> falta : sigoldJdbc.queryForList(sql, parametros.toArray())) {
+            faltas.add(String.valueOf(falta.get("codiServ")) + ":" + String.valueOf(falta.get("codiPers")));
+        }
+        for (Map<String, Object> fila : filas) {
+            String clave = String.valueOf(fila.get("codiServ")) + ":" + String.valueOf(fila.get("codiPers"));
+            fila.put("faltaRegistrada", faltas.contains(clave));
+        }
     }
 
 
@@ -1164,7 +1203,7 @@ public class RRHHRepository {
                 Integer compartidas = sigoldJdbc.queryForObject(sql, Integer.class, parametros.toArray());
                 if (compartidas != null && compartidas > 0) throw new IllegalStateException("Hay trabajadores con jornada compartida fuera de los servicios pendientes autorizados.");
                 for (Integer serv : pendientes) {
-                    List<Map<String,Object>> filas = sigoldJdbc.queryForList("EXEC dbo.sp_bart_rrhh_validacion_marcaciones_vs_turnos @codiGrup=?, @fecha_ini=?, @fecha_fin=?, @usecodAUXRH=?, @codiServ=?", grupo, java.sql.Date.valueOf(fecha), java.sql.Date.valueOf(fecha), aux, serv);
+                    List<Map<String,Object>> filas = sigoldJdbc.queryForList("EXEC dbo.sp_bart_rrhh_validacion_marcaciones_vs_turnos @codiGrup=?, @fecha_ini=?, @fecha_fin=?, @usecodAUXRH=?, @codiServ=?, @usuario=?", grupo, java.sql.Date.valueOf(fecha), java.sql.Date.valueOf(fecha), aux, serv, usuario);
                     for (Map<String,Object> fila : filas) {
                         if (!String.valueOf(serv).equals(String.valueOf(fila.get("codiServ"))))
                             throw new IllegalStateException("La validación devolvió un servicio fuera de alcance.");
@@ -1178,6 +1217,7 @@ public class RRHHRepository {
                 if (!"ok".equalsIgnoreCase(String.valueOf(confirmacion.get("resultado"))))
                     throw new IllegalStateException("No se confirmó la consolidación por servicios.");
             }
+            agregarIndicadorFaltaRegistrada(validacion, grupo, fecha, aux);
             Map<String,Object> resultado = new java.util.LinkedHashMap<>();
             resultado.put("validacion", validacion);
             resultado.put("consolidar", consolidar);
@@ -1347,5 +1387,28 @@ public class RRHHRepository {
             }
             return salida;
         });
+    }
+
+    private Integer actorPermisoSesion() {
+        org.springframework.security.core.Authentication a = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        if (a == null || !a.isAuthenticated() || a instanceof org.springframework.security.authentication.AnonymousAuthenticationToken) return null;
+        return obtenerCodigoUsuarioAutenticado(a.getName());
+    }
+
+    public List<Map<String,Object>> permisosJornadaPiloto(int grupo, String fecha, Integer aux) {
+        return sigoldJdbc.queryForList("EXEC dbo.sp_bart_rrhh_asignacion_permiso_listar @codiGrup=?, @fecha=?, @usecodAUXRH=?",
+                grupo, java.sql.Date.valueOf(fecha), aux);
+    }
+
+    public Map<String,Object> operarPermisoPiloto(String modo, int grupo, String fecha, int servicio, int persona,
+                                                  int actor, Integer aux, Integer id, String inicio, String fin, String tipo, String observacion, Integer codiTipoPermiso) {
+        return sigoldJdbc.queryForMap("EXEC dbo.sp_bart_rrhh_permiso_piloto @modo=?, @codiGrup=?, @fecha=?, @codiServ=?, @codiPers=?, @usuario=?, @usecodAUXRH=?, @IdPermiso=?, @horaInicio=?, @horaFin=?, @tipo=?, @observacion=?, @codiTipoPermiso=?",
+                modo, grupo, java.sql.Date.valueOf(fecha), servicio, persona, actor, aux, id,
+                inicio==null ? null : java.sql.Time.valueOf(java.time.LocalTime.parse(inicio)),
+                fin==null ? null : java.sql.Time.valueOf(java.time.LocalTime.parse(fin)), tipo, observacion, codiTipoPermiso);
+    }
+
+    public List<Map<String,Object>> tiposPermisoPiloto() {
+        return sigoldJdbc.queryForList("EXEC dbo.sp_bart_rrhh_tipo_permiso_listar @incluirInactivos=1");
     }
 }

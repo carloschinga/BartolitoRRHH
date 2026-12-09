@@ -1,5 +1,6 @@
 package com.bartolito.rrhh.repository;
 
+import com.bartolito.rrhh.util.dto.reporteAsistencia.AsistenciaHorasRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -51,5 +52,90 @@ public class ReporteAsistenciaRepository {
                 fechaInicio,
                 fechaFin
         );
+    }
+
+    // =========================================
+    // RRHH - CALCULO DE HORAS TRABAJADAS
+    // =========================================
+    public List<Map<String, Object>> listarCalculoHorasTrabajadas(
+            String fechaInicio,
+            String fechaFin) {
+
+        String sql = "EXEC sp_bart_rrhh_calculo_horas_trabajadas_listar ?, ?";
+
+        return sigolJdbc.queryForList(
+                sql,
+                fechaInicio,
+                fechaFin
+        );
+    }
+
+
+    // =========================================
+    // RRHH - ASISTENCIA HORAS - GUARDAR / ACTUALIZAR
+    // =========================================
+    public List<Map<String, Object>> saveOrUpdate(AsistenciaHorasRequest request) {
+
+        String sql = "EXEC sp_bart_rrhh_asistencia_horas_save_or_update ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?";
+
+        return sigolJdbc.queryForList(
+                sql,
+                request.getFecha(),
+                request.getCodiPers(),
+                request.getDni(),
+                request.getPersona(),
+                request.getNumero_horas(),
+                request.getIngreso(),
+                request.getSalida(),
+                request.getTiempo_real(),
+                request.getHoras_normales(),
+                request.getHora_doble_feriado(),
+                request.getHora_doble_descanso(),
+                request.getHora_nocturno(),
+                request.getHora_extra_25(),
+                request.getHora_extra_35(),
+                request.getObservacion(),
+                request.getUsuario()
+        );
+    }
+
+    // =========================================
+    // RRHH - ASISTENCIA HORAS - ACTUALIZAR OBSERVACIÓN
+    // =========================================
+    public List<Map<String, Object>> actualizarObservacion(
+            Integer detalleAsistenciaId,
+            String observacion,
+            String usuario) {
+
+        String sql = "EXEC sp_bart_rrhh_asistencia_horas_observacion_actualizar ?, ?, ?";
+
+        return sigolJdbc.queryForList(
+                sql,
+                detalleAsistenciaId,
+                observacion,
+                usuario
+        );
+    }
+
+    // =========================================
+    // RRHH - ASISTENCIA HORAS - CERRAR
+    // =========================================
+    public List<Map<String, Object>> cerrar(
+            Integer cabeceraAsistenciaId,
+            String usuario) {
+
+        String sql = "EXEC sp_bart_rrhh_asistencia_horas_cerrar ?, ?";
+
+        return sigolJdbc.queryForList(sql, cabeceraAsistenciaId, usuario);
+    }
+
+    // =========================================
+    // RRHH - ASISTENCIA HORAS - VALIDAR CIERRE
+    // =========================================
+    public List<Map<String, Object>> validarCierre(String fecha) {
+
+        String sql = "EXEC sp_bart_rrhh_asistencia_horas_validar_cierre ?";
+
+        return sigolJdbc.queryForList(sql, fecha);
     }
 }
