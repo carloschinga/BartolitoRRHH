@@ -945,4 +945,15 @@ public class RRHHService {
     public List<Map<String, Object>> listarMarcacionesSinProgramacion(Integer codiAsisProc, Integer aux) {
         return repository.listarMarcacionesSinProgramacion(codiAsisProc, aux);
     }
+
+    public List<Map<String,Object>> permisosJornadaPiloto(int grupo, String fecha, Integer aux) {
+        return repository.permisosJornadaPiloto(grupo, fecha, aux);
+    }
+    public Map<String,Object> operarPermisoPiloto(String modo, int grupo, String fecha, int servicio, int persona,
+                                                  int actor, Integer aux, Integer id, String inicio, String fin, String tipo, String observacion, Integer codiTipoPermiso) {
+        return repository.operarPermisoPiloto(modo, grupo, fecha, servicio, persona, actor, aux, id, inicio, fin, tipo, observacion, codiTipoPermiso);
+    }
+    public List<Map<String,Object>> tiposPermisoPiloto() {
+        return repository.tiposPermisoPiloto();
+    }
 }

@@ -11,6 +11,7 @@ com\bartolito\rrhh\repository\MaestrasRepository.class
 com\bartolito\rrhh\service\TwoFactorService.class
 com\bartolito\rrhh\repository\RRHHRepository.class
 com\bartolito\rrhh\util\JwtUtil.class
+com\bartolito\rrhh\util\dto\reporteAsistencia\AsistenciaHorasRequest.class
 com\bartolito\rrhh\controller\RRHHController.class
 com\bartolito\rrhh\service\ReporteAsistenciaService.class
 com\bartolito\rrhh\RRHHApplication.class
