@@ -41,4 +41,48 @@ public class MultiDataSourceConfig {
             @Qualifier("wdmsDataSource") DataSource ds) {
         return new JdbcTemplate(ds);
     }
+
+
+    // ========== LOLFAR ==========
+    @Bean(name = "lolfarDataSource")
+    @ConfigurationProperties(prefix = "spring.datasource.lolfar")
+    public DataSource lolfarDataSource() {
+        return DataSourceBuilder.create().build();
+    }
+
+    @Bean(name = "lolfarJdbcTemplate")
+    public JdbcTemplate lolfarJdbcTemplate(
+            @Qualifier("lolfarDataSource") DataSource ds) {
+        return new JdbcTemplate(ds);
+    }
+
+    // ========== ERH ==========
+    @Bean(name = "erhDataSource")
+    @ConfigurationProperties(prefix = "spring.datasource.erh")
+    public DataSource erhDataSource() {
+        return DataSourceBuilder.create().build();
+    }
+
+    @Bean(name = "erhJdbcTemplate")
+    public JdbcTemplate erhJdbcTemplate(
+            @Qualifier("erhDataSource") DataSource ds) {
+        return new JdbcTemplate(ds);
+    }
+    // ========== ERH_DES - PRECONTABILIZACION ==========
+    @Bean(name = "erhDesDataSource")
+    @ConfigurationProperties(prefix = "spring.datasource.erhdes")
+    public DataSource erhDesDataSource() {
+        return DataSourceBuilder.create().build();
+    }
+
+    @Bean(name = "erhDesJdbcTemplate")
+    public JdbcTemplate erhDesJdbcTemplate(
+            @Qualifier("erhDesDataSource") DataSource ds) {
+
+        JdbcTemplate jdbcTemplate = new JdbcTemplate(ds);
+        jdbcTemplate.setQueryTimeout(60);
+
+        return jdbcTemplate;
+    }
+
 }
