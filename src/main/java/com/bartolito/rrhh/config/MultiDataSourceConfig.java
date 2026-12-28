@@ -68,5 +68,21 @@ public class MultiDataSourceConfig {
             @Qualifier("erhDataSource") DataSource ds) {
         return new JdbcTemplate(ds);
     }
+    // ========== ERH_DES - PRECONTABILIZACION ==========
+    @Bean(name = "erhDesDataSource")
+    @ConfigurationProperties(prefix = "spring.datasource.erhdes")
+    public DataSource erhDesDataSource() {
+        return DataSourceBuilder.create().build();
+    }
+
+    @Bean(name = "erhDesJdbcTemplate")
+    public JdbcTemplate erhDesJdbcTemplate(
+            @Qualifier("erhDesDataSource") DataSource ds) {
+
+        JdbcTemplate jdbcTemplate = new JdbcTemplate(ds);
+        jdbcTemplate.setQueryTimeout(60);
+
+        return jdbcTemplate;
+    }
 
 }
