@@ -12,6 +12,7 @@ public class RRHHService {
 
     private final RRHHRepository repository;
 
+
     public Integer obtenerPermisoAUXRH(String username) {
         return repository.obtenerPermisoAUXRH(username);
     }
@@ -498,6 +499,35 @@ public class RRHHService {
     public int agregarMarcacionFalta(Integer codiGrup,String fechProg,Integer codiServ,Integer codiPers,String codiHora,Integer usuacrea,String tipoFalta,String glosa) {
         return repository.agregarMarcacionFalta(codiGrup,fechProg,codiServ,codiPers,codiHora,usuacrea,tipoFalta,glosa);
     }
+    public Map<String, Object> registrarOActualizarFalta(
+            Integer codiGrup,
+            String fechProg,
+            Integer codiServ,
+            Integer codiPers,
+            String codiHora,
+            Integer usuacrea,
+            String tipoFalta,
+            String glosa,
+            Integer aux,
+            boolean confirmarReemplazo,
+            String horaAnteriorEsperada,
+            String fechaFaltaEsperada) {
+
+        return repository.registrarOActualizarFalta(
+                codiGrup,
+                fechProg,
+                codiServ,
+                codiPers,
+                codiHora,
+                usuacrea,
+                tipoFalta,
+                glosa,
+                aux,
+                confirmarReemplazo,
+                horaAnteriorEsperada,
+                fechaFaltaEsperada
+        );
+    }
     public int eliminarMarcacionFalta(Integer codiGrup,
                                       String fechProg,
                                       Integer codiServ,
@@ -895,6 +925,22 @@ public class RRHHService {
         return repository.eliminarMarcacion(idMarcacion, aux, grupo, servicio);
     }
 
+    public List<Map<String, Object>> listarClasificacionesAjusteMarcacion() {
+        return repository.listarClasificacionesAjusteMarcacion();
+    }
+
+    public int agregarMarcacion(Integer empId, String fecha, String hora, int tipomarc, String usuario, Integer aux, Integer grupo, Integer servicio, Integer clasificacion, String glosa) {
+        return repository.agregarMarcacion(empId, fecha, hora, tipomarc, usuario, aux, grupo, servicio, clasificacion, glosa);
+    }
+
+    public int modificarMarcacion(Integer id, int tipomarc, String usuario, Integer aux, Integer grupo, Integer servicio, Integer clasificacion, String glosa) {
+        return repository.modificarMarcacion(id, tipomarc, usuario, aux, grupo, servicio, clasificacion, glosa);
+    }
+
+    public int eliminarMarcacion(Integer idMarcacion, Integer aux, Integer grupo, Integer servicio, int usuario) {
+        return repository.eliminarMarcacion(idMarcacion, aux, grupo, servicio, usuario);
+    }
+
     public int agregarMarcacionFalta(Integer codiGrup, String fechProg, Integer codiServ, Integer codiPers, String codiHora, Integer usuacrea, String tipoFalta, String glosa, Integer aux) {
         return repository.agregarMarcacionFalta(codiGrup, fechProg, codiServ, codiPers, codiHora, usuacrea, tipoFalta, glosa, aux);
     }
@@ -946,14 +992,128 @@ public class RRHHService {
         return repository.listarMarcacionesSinProgramacion(codiAsisProc, aux);
     }
 
+    public Integer detalleHorarioPermiso(int codiHora, String inicio, String fin) {
+        return repository.detalleHorarioPermiso(codiHora, inicio, fin);
+    }
+
     public List<Map<String,Object>> permisosJornadaPiloto(int grupo, String fecha, Integer aux) {
         return repository.permisosJornadaPiloto(grupo, fecha, aux);
     }
-    public Map<String,Object> operarPermisoPiloto(String modo, int grupo, String fecha, int servicio, int persona,
-                                                  int actor, Integer aux, Integer id, String inicio, String fin, String tipo, String observacion, Integer codiTipoPermiso) {
-        return repository.operarPermisoPiloto(modo, grupo, fecha, servicio, persona, actor, aux, id, inicio, fin, tipo, observacion, codiTipoPermiso);
+    public Map<String, Object> operarPermisoPiloto(
+            String modo,
+            int grupo,
+            String fecha,
+            int servicio,
+            int persona,
+            int actor,
+            Integer aux,
+            Integer id,
+            String inicio,
+            String fin,
+            String tipo,
+            String observacion,
+            Integer codiTipoPermiso,
+            String grupoAutorizado) {
+
+        return repository.operarPermisoPiloto(
+                modo,
+                grupo,
+                fecha,
+                servicio,
+                persona,
+                actor,
+                aux,
+                id,
+                inicio,
+                fin,
+                tipo,
+                observacion,
+                codiTipoPermiso,
+                grupoAutorizado
+        );
+    }
+    public Map<String, Object> operarPermisoPiloto(
+            String modo,
+            int grupo,
+            String fecha,
+            int servicio,
+            int persona,
+            int actor,
+            Integer aux,
+            Integer id,
+            String inicio,
+            String fin,
+            String tipo,
+            String observacion,
+            Integer codiTipoPermiso,
+            String grupoAutorizado,
+            Integer codiHoraDeta) {
+
+        return repository.operarPermisoPiloto(
+                modo,
+                grupo,
+                fecha,
+                servicio,
+                persona,
+                actor,
+                aux,
+                id,
+                inicio,
+                fin,
+                tipo,
+                observacion,
+                codiTipoPermiso,
+                grupoAutorizado,
+                codiHoraDeta
+        );
     }
     public List<Map<String,Object>> tiposPermisoPiloto() {
         return repository.tiposPermisoPiloto();
     }
+    public boolean esSupervisorActivo(String username, int usecod) {
+        return repository.esSupervisorActivo(username, usecod);
+    }
+
+    public List<Map<String, Object>> listarReporteAjustesMarcaciones(
+            int codiAsisProc,
+            Integer usecodAUXRH) {
+
+        if (codiAsisProc <= 0) {
+            throw new IllegalArgumentException(
+                    "El código de asistencia procesada es obligatorio."
+            );
+        }
+
+        return repository.listarReporteAjustesMarcaciones(
+                codiAsisProc,
+                usecodAUXRH
+        );
+    }
+
+    public List<Map<String, Object>> listarMinutosIncidencia(
+            int codiPers,
+            java.time.LocalDate fechaInicio,
+            java.time.LocalDate fechaFin,
+            String tipoTratamiento,
+            Integer usecodAUXRH) {
+
+        return repository.listarMinutosIncidencia(
+                codiPers,
+                fechaInicio,
+                fechaFin,
+                tipoTratamiento,
+                usecodAUXRH
+        );
+    }
+
+    public Map<String, Object> listarHistorialBolsaHoras(
+            int codiPers,
+            java.time.LocalDate fechaInicio,
+            java.time.LocalDate fechaFin) {
+
+        return repository.listarHistorialBolsaHoras(
+                codiPers, fechaInicio, fechaFin);
+    }
+
 }
+

@@ -415,11 +415,28 @@ public class RRHHRepository {
         return sigoldJdbc.queryForList(sql, codiGrup, fecha_ini, fecha_fin, actorPermisoSesion());
     }
 
-    public List<Map<String, Object>> marcacionesDiarias( int codiGrup, String fecha_ini, String fecha_fin, int reprocesar) {
-        // EXEC sp_bart_rrhh_asis_asistencia_diaria '2025-12-01', 123
-        String sql = "EXEC dbo.sp_bart_rrhh_marcaciones_diaria @codiGrup=?, @fecha_ini=?, @fecha_fin=?, @reprocesar=?, @usuario=?";
+    public List<Map<String, Object>> marcacionesDiarias(
+            int codiGrup,
+            String fecha_ini,
+            String fecha_fin,
+            int reprocesar) {
 
-        return sigoldJdbc.queryForList(sql, codiGrup, fecha_ini, fecha_fin, reprocesar, actorPermisoSesion());
+        String sql = "EXEC dbo.sp_bart_rrhh_marcaciones_diaria "
+                + "@codiGrup=?, "
+                + "@fecha_ini=?, "
+                + "@fecha_fin=?, "
+                + "@reprocesar=?, "
+                + "@usuario=?, "
+                + "@incluirPermanenciaReal=1";
+
+        return sigoldJdbc.queryForList(
+                sql,
+                codiGrup,
+                fecha_ini,
+                fecha_fin,
+                reprocesar,
+                actorPermisoSesion()
+        );
     }
     public List<Map<String, Object>> marcacionesDiariasXMes( int codiGrup, String fecha_ini, String fecha_fin, int reprocesar) {
         // EXEC sp_bart_rrhh_asis_asistencia_diaria '2025-12-01', 123
@@ -575,6 +592,51 @@ public class RRHHRepository {
         String sql = "EXEC sp_bart_rrhh_marcaciones_falta_registrar ?, ?, ?, ?, ?, ?, ?, ?";
 
         return sigoldJdbc.queryForObject(sql,Integer.class,codiGrup,fechProg,codiServ,codiPers,codiHora,usuacrea,tipoFalta,glosa);
+    }
+    public Map<String, Object> registrarOActualizarFalta(
+            Integer codiGrup,
+            String fechProg,
+            Integer codiServ,
+            Integer codiPers,
+            String codiHora,
+            Integer usuacrea,
+            String tipoFalta,
+            String glosa,
+            Integer aux,
+            boolean confirmarReemplazo,
+            String horaAnteriorEsperada,
+            String fechaFaltaEsperada) {
+
+        String sql =
+                "EXEC dbo.sp_bart_rrhh_marcaciones_falta_registrar " +
+                        "@codiGrup=?, " +
+                        "@fechProg=?, " +
+                        "@codiServ=?, " +
+                        "@codiPers=?, " +
+                        "@codiHora=?, " +
+                        "@usuacrea=?, " +
+                        "@tipoFalta=?, " +
+                        "@glosa=?, " +
+                        "@usecodAUXRH=?, " +
+                        "@confirmarReemplazo=?, " +
+                        "@horaAnteriorEsperada=?, " +
+                        "@fechaFaltaEsperada=?";
+
+        return sigoldJdbc.queryForMap(
+                sql,
+                codiGrup,
+                java.sql.Date.valueOf(fechProg),
+                codiServ,
+                codiPers,
+                codiHora,
+                usuacrea,
+                tipoFalta,
+                glosa,
+                aux,
+                confirmarReemplazo ? 1 : 0,
+                horaAnteriorEsperada,
+                fechaFaltaEsperada
+        );
     }
 
     public int eliminarMarcacionFalta(Integer codiGrup,
@@ -1059,9 +1121,38 @@ public class RRHHRepository {
     }
 
     // Consulta AUXRH de todos sus servicios autorizados.
-    public List<Map<String, Object>> consultarTurnosAutorizados(int grupo, String fecha, Integer usuario) {
-        List<Map<String, Object>> filas = sigoldJdbc.queryForList("EXEC dbo.sp_bart_rrhh_marcaciones_diaria @codiGrup=?, @fecha_ini=?, @fecha_fin=?, @reprocesar=0, @usecodAUXRH=?, @codiServ=NULL, @usuario=?", grupo, fecha, fecha, usuario, actorPermisoSesion());
-        agregarIndicadorFaltaRegistrada(filas, grupo, fecha, usuario);
+    public List<Map<String, Object>> consultarTurnosAutorizados(
+            int grupo,
+            String fecha,
+            Integer usuario) {
+
+        String sql = "EXEC dbo.sp_bart_rrhh_marcaciones_diaria "
+                + "@codiGrup=?, "
+                + "@fecha_ini=?, "
+                + "@fecha_fin=?, "
+                + "@reprocesar=0, "
+                + "@usecodAUXRH=?, "
+                + "@codiServ=NULL, "
+                + "@usuario=?, "
+                + "@incluirPermanenciaReal=1";
+
+        List<Map<String, Object>> filas =
+                sigoldJdbc.queryForList(
+                        sql,
+                        grupo,
+                        fecha,
+                        fecha,
+                        usuario,
+                        actorPermisoSesion()
+                );
+
+        agregarIndicadorFaltaRegistrada(
+                filas,
+                grupo,
+                fecha,
+                usuario
+        );
+
         return filas;
     }
 
@@ -1113,6 +1204,22 @@ public class RRHHRepository {
 
     public int eliminarMarcacion(Integer idMarcacion, Integer aux, Integer grupo, Integer servicio) {
         return sigoldJdbc.queryForObject("EXEC dbo.sp_bart_rrhh_asis_marcacion_eliminar ?, ?, ?, ?", Integer.class, idMarcacion, aux, grupo, servicio);
+    }
+
+    public List<Map<String, Object>> listarClasificacionesAjusteMarcacion() {
+        return sigoldJdbc.queryForList("EXEC dbo.sp_bart_rrhh_marcaciones_ajuste_clasificacion_listar");
+    }
+
+    public int agregarMarcacion(Integer empId, String fecha, String hora, int tipomarc, String usuario, Integer aux, Integer grupo, Integer servicio, Integer clasificacion, String glosa) {
+        return sigoldJdbc.queryForObject("EXEC dbo.sp_bart_rrhh_marcaciones_agregar ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?", Integer.class, empId, fecha, hora, 0, tipomarc, usuario, aux, grupo, servicio, clasificacion, glosa);
+    }
+
+    public int modificarMarcacion(Integer id, int tipomarc, String usuario, Integer aux, Integer grupo, Integer servicio, Integer clasificacion, String glosa) {
+        return sigoldJdbc.queryForObject("EXEC dbo.sp_bart_rrhh_marcaciones_modificar ?, ?, ?, ?, ?, ?, ?, ?", Integer.class, id, tipomarc, usuario, aux, grupo, servicio, clasificacion, glosa);
+    }
+
+    public int eliminarMarcacion(Integer idMarcacion, Integer aux, Integer grupo, Integer servicio, int usuario) {
+        return sigoldJdbc.queryForObject("EXEC dbo.sp_bart_rrhh_asis_marcacion_eliminar ?, ?, ?, ?, ?", Integer.class, idMarcacion, aux, grupo, servicio, usuario);
     }
 
     public int agregarMarcacionFalta(Integer codiGrup, String fechProg, Integer codiServ, Integer codiPers, String codiHora, Integer usuacrea, String tipoFalta, String glosa, Integer aux) {
@@ -1395,20 +1502,280 @@ public class RRHHRepository {
         return obtenerCodigoUsuarioAutenticado(a.getName());
     }
 
+    // Identificador del turno ordinario para la interfaz de permisos. No modifica datos.
+    public Integer detalleHorarioPermiso(int codiHora, String inicio, String fin) {
+        List<Integer> ids = sigoldJdbc.queryForList(
+                "SELECT hd.codiHoraDeta FROM dbo.bart_rrhh_asis_horario_detalle hd "
+                        + "JOIN dbo.bart_rrhh_asis_horario h ON h.codiHora=hd.codiHora AND h.anulHora=0 "
+                        + "JOIN dbo.bart_rrhh_asis_turno t ON t.codiTurn=hd.codiTurn "
+                        + "WHERE hd.codiHora=? AND hd.anulTurn=0 "
+                        + "AND CAST(t.ingrTurn AS time(7))=CAST(? AS time(7)) "
+                        + "AND CAST(t.saldTurn AS time(7))=CAST(? AS time(7))",
+                Integer.class, codiHora, inicio, fin);
+        return ids.size() == 1 ? ids.get(0) : null;
+    }
+
     public List<Map<String,Object>> permisosJornadaPiloto(int grupo, String fecha, Integer aux) {
         return sigoldJdbc.queryForList("EXEC dbo.sp_bart_rrhh_asignacion_permiso_listar @codiGrup=?, @fecha=?, @usecodAUXRH=?",
                 grupo, java.sql.Date.valueOf(fecha), aux);
     }
 
-    public Map<String,Object> operarPermisoPiloto(String modo, int grupo, String fecha, int servicio, int persona,
-                                                  int actor, Integer aux, Integer id, String inicio, String fin, String tipo, String observacion, Integer codiTipoPermiso) {
-        return sigoldJdbc.queryForMap("EXEC dbo.sp_bart_rrhh_permiso_piloto @modo=?, @codiGrup=?, @fecha=?, @codiServ=?, @codiPers=?, @usuario=?, @usecodAUXRH=?, @IdPermiso=?, @horaInicio=?, @horaFin=?, @tipo=?, @observacion=?, @codiTipoPermiso=?",
-                modo, grupo, java.sql.Date.valueOf(fecha), servicio, persona, actor, aux, id,
-                inicio==null ? null : java.sql.Time.valueOf(java.time.LocalTime.parse(inicio)),
-                fin==null ? null : java.sql.Time.valueOf(java.time.LocalTime.parse(fin)), tipo, observacion, codiTipoPermiso);
+    public Map<String, Object> operarPermisoPiloto(
+            String modo,
+            int grupo,
+            String fecha,
+            int servicio,
+            int persona,
+            int actor,
+            Integer aux,
+            Integer id,
+            String inicio,
+            String fin,
+            String tipo,
+            String observacion,
+            Integer codiTipoPermiso,
+            String grupoAutorizado) {
+
+        return sigoldJdbc.queryForMap(
+                "EXEC dbo.sp_bart_rrhh_permiso_piloto "
+                        + "@modo=?, "
+                        + "@codiGrup=?, "
+                        + "@fecha=?, "
+                        + "@codiServ=?, "
+                        + "@codiPers=?, "
+                        + "@usuario=?, "
+                        + "@usecodAUXRH=?, "
+                        + "@IdPermiso=?, "
+                        + "@horaInicio=?, "
+                        + "@horaFin=?, "
+                        + "@tipo=?, "
+                        + "@observacion=?, "
+                        + "@codiTipoPermiso=?, "
+                        + "@grupoAutorizado=?",
+
+                modo,
+                grupo,
+                java.sql.Date.valueOf(fecha),
+                servicio,
+                persona,
+                actor,
+                aux,
+                id,
+                inicio == null ? null :
+                        java.sql.Time.valueOf(
+                                java.time.LocalTime.parse(inicio)),
+                fin == null ? null :
+                        java.sql.Time.valueOf(
+                                java.time.LocalTime.parse(fin)),
+                tipo,
+                observacion,
+                codiTipoPermiso,
+                grupoAutorizado
+        );
+    }
+
+    public Map<String, Object> operarPermisoPiloto(
+            String modo,
+            int grupo,
+            String fecha,
+            int servicio,
+            int persona,
+            int actor,
+            Integer aux,
+            Integer id,
+            String inicio,
+            String fin,
+            String tipo,
+            String observacion,
+            Integer codiTipoPermiso,
+            String grupoAutorizado,
+            Integer codiHoraDeta) {
+
+        if (codiHoraDeta == null) {
+            return operarPermisoPiloto(modo, grupo, fecha, servicio, persona, actor, aux, id, inicio, fin, tipo, observacion, codiTipoPermiso, grupoAutorizado);
+        }
+        if (codiHoraDeta <= 0) throw new IllegalArgumentException("Detalle de horario invalido.");
+
+        return sigoldJdbc.queryForMap(
+                "EXEC dbo.sp_bart_rrhh_permiso_piloto "
+                        + "@modo=?, "
+                        + "@codiGrup=?, "
+                        + "@fecha=?, "
+                        + "@codiServ=?, "
+                        + "@codiPers=?, "
+                        + "@usuario=?, "
+                        + "@usecodAUXRH=?, "
+                        + "@IdPermiso=?, "
+                        + "@horaInicio=?, "
+                        + "@horaFin=?, "
+                        + "@tipo=?, "
+                        + "@observacion=?, "
+                        + "@codiTipoPermiso=?, "
+                        + "@grupoAutorizado=?, "
+                        + "@codiHoraDeta=?",
+
+                modo,
+                grupo,
+                java.sql.Date.valueOf(fecha),
+                servicio,
+                persona,
+                actor,
+                aux,
+                id,
+                inicio == null ? null :
+                        java.sql.Time.valueOf(
+                                java.time.LocalTime.parse(inicio)),
+                fin == null ? null :
+                        java.sql.Time.valueOf(
+                                java.time.LocalTime.parse(fin)),
+                tipo,
+                observacion,
+                codiTipoPermiso,
+                grupoAutorizado,
+                codiHoraDeta
+        );
     }
 
     public List<Map<String,Object>> tiposPermisoPiloto() {
         return sigoldJdbc.queryForList("EXEC dbo.sp_bart_rrhh_tipo_permiso_listar @incluirInactivos=1");
     }
+    public boolean esSupervisorActivo(String username, int usecod) {
+
+        if (username == null || username.trim().isEmpty()
+                || usecod <= 0) {
+            return false;
+        }
+
+        String sql =
+                "SELECT COUNT(*) FROM dbo.usuarios "
+                        + "WHERE UPPER(LTRIM(RTRIM(useusr))) = UPPER(?) "
+                        + "AND usecod = ? "
+                        + "AND grucod = 'SUPERV' "
+                        + "AND estado = 'S'";
+
+        Integer total = lolfarJdbc.queryForObject(
+                sql,
+                Integer.class,
+                username,
+                usecod
+        );
+
+        return total != null && total == 1;
+    }
+
+    public List<Map<String, Object>> listarReporteAjustesMarcaciones(
+            int codiAsisProc,
+            Integer usecodAUXRH) {
+
+        return sigoldJdbc.queryForList(
+                "EXEC dbo.sp_bart_rrhh_asistencia_reporte_ajustes_marcaciones "
+                        + "@codiAsisProc = ?, @usecodAUXRH = ?",
+                codiAsisProc,
+                usecodAUXRH
+        );
+    }
+    public List<Map<String, Object>> listarMinutosIncidencia(
+            int codiPers,
+            java.time.LocalDate fechaInicio,
+            java.time.LocalDate fechaFin,
+            String tipoTratamiento,
+            Integer usecodAUXRH) {
+
+        String sql = "EXEC dbo.sp_bart_rrhh_minutos_incidencia_listar "
+                + "@codiPers=?, "
+                + "@fechaInicio=?, "
+                + "@fechaFin=?, "
+                + "@tipoTratamiento=?, "
+                + "@usecodAUXRH=?";
+
+        return sigoldJdbc.queryForList(
+                sql,
+                codiPers,
+                fechaInicio == null
+                        ? null : java.sql.Date.valueOf(fechaInicio),
+                fechaFin == null
+                        ? null : java.sql.Date.valueOf(fechaFin),
+                tipoTratamiento,
+                usecodAUXRH
+        );
+    }
+
+    public Map<String, Object> listarHistorialBolsaHoras(
+            int codiPers,
+            java.time.LocalDate fechaInicio,
+            java.time.LocalDate fechaFin) {
+
+        String sql = "EXEC dbo.sp_bart_rrhh_bolsaHoras_historial_listar "
+                + "@codiPers=?, @fechaInicio=?, @fechaFin=?";
+
+        List<Map<String, Object>> filas = sigoldJdbc.queryForList(
+                sql, codiPers,
+                new org.springframework.jdbc.core.SqlParameterValue(
+                        java.sql.Types.DATE, fechaInicio == null
+                        ? null : java.sql.Date.valueOf(fechaInicio)),
+                new org.springframework.jdbc.core.SqlParameterValue(
+                        java.sql.Types.DATE, fechaFin == null
+                        ? null : java.sql.Date.valueOf(fechaFin))
+        );
+
+        if (filas.isEmpty() || !(filas.get(0).get("saldoActual") instanceof Number)) {
+            throw new IllegalStateException("No fue posible obtener el saldo actual.");
+        }
+
+        Number saldoActual = (Number) filas.get(0).get("saldoActual");
+        List<Map<String, Object>> movimientos = new java.util.ArrayList<>();
+        java.util.Set<Integer> codigos = new java.util.LinkedHashSet<>();
+
+        for (Map<String, Object> fila : filas) {
+            // Si el rango no contiene movimientos, el SP entrega una fila de
+            // transporte con codiBolsHora NULL y el saldo global.
+            if (fila.get("codiBolsHora") == null) continue;
+            Map<String, Object> movimiento = new java.util.LinkedHashMap<>(fila);
+            movimiento.remove("saldoActual");
+            movimientos.add(movimiento);
+            Object codigo = movimiento.get("usuaRegi");
+            if (codigo instanceof Number) {
+                codigos.add(((Number) codigo).intValue());
+            }
+        }
+
+        // Misma maestra de usuarios que el listado original de Bolsa de Horas.
+        Map<Integer, String> nombres = new java.util.HashMap<>();
+        List<Integer> ids = new java.util.ArrayList<>(codigos);
+        for (int i = 0; i < ids.size(); i += 1000) {
+            List<Integer> lote = ids.subList(i, Math.min(i + 1000, ids.size()));
+            String placeholders = String.join(",",
+                    java.util.Collections.nCopies(lote.size(), "?"));
+            String sqlUsuarios = "SELECT usecod, usenam FROM dbo.usuarios "
+                    + "WHERE usecod IN (" + placeholders + ")";
+            for (Map<String, Object> usuario :
+                    lolfarJdbc.queryForList(sqlUsuarios, lote.toArray())) {
+                Object codigo = usuario.get("usecod");
+                Object nombre = usuario.get("usenam");
+                if (codigo instanceof Number && nombre != null
+                        && !nombre.toString().trim().isEmpty()) {
+                    nombres.put(((Number) codigo).intValue(),
+                            nombre.toString().trim().split("\\s+-\\s+", 2)[0].trim());
+                }
+            }
+        }
+
+        for (Map<String, Object> movimiento : movimientos) {
+            Object codigo = movimiento.get("usuaRegi");
+            if (codigo instanceof Number) {
+                int id = ((Number) codigo).intValue();
+                movimiento.put("nombreUsuario",
+                        nombres.getOrDefault(id, String.valueOf(id)));
+            }
+        }
+
+        Map<String, Object> data = new java.util.LinkedHashMap<>();
+        data.put("movimientos", movimientos);
+        data.put("saldoActual", saldoActual);
+        data.put("totalRegistros", movimientos.size());
+        data.put("rangoCompleto", true);
+        return data;
+    }
+
 }
+
