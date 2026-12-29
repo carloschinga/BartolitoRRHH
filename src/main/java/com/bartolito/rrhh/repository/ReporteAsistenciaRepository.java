@@ -138,4 +138,38 @@ public class ReporteAsistenciaRepository {
 
         return sigolJdbc.queryForList(sql, fecha);
     }
+
+    // =========================================
+    // LISTAR RESUMEN DE ASISTENCIA
+    // =========================================
+    public List<Map<String, Object>> listarResumen(
+            String empresaId,
+            String fechaInicio,
+            String fechaFin) {
+
+        String sql = "EXEC dbo.sp_bart_rrhh_asistencia_resumen_listar ?, ?, ?";
+
+        return sigolJdbc.queryForList(
+                sql,
+                empresaId,
+                fechaInicio,
+                fechaFin
+        );
+    }
+
+    // =========================================
+    // LISTAR CÁLCULO DE HORAS TRABAJADAS (PRUEBA)
+    // =========================================
+    public List<Map<String, Object>> listarCalculoHorasTrabajadasPrueba(
+            String fechaInicio,
+            String fechaFin) {
+
+        String sql = "EXEC dbo.sp_bart_rrhh_calculo_horas_trabajadas_listar_prueba ?, ?";
+
+        return sigolJdbc.queryForList(
+                sql,
+                fechaInicio,
+                fechaFin
+        );
+    }
 }
