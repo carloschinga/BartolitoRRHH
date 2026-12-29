@@ -134,4 +134,42 @@ public class ReporteAsistenciaController {
 
         return ResponseEntity.ok(service.validarCierre(fecha));
     }
+
+    // =========================================
+    // LISTAR RESUMEN DE ASISTENCIA
+    // =========================================
+    @PostMapping("/resumen/listar")
+    public ResponseEntity<?> listarResumen(@RequestBody Map<String, Object> request) {
+
+        String empresaId = (String) request.get("empresaId");
+        String fechaInicio = (String) request.get("fechaInicio");
+        String fechaFin = (String) request.get("fechaFin");
+
+        return ResponseEntity.ok(
+                service.listarResumen(
+                        empresaId,
+                        fechaInicio,
+                        fechaFin
+                )
+        );
+    }
+
+    // =========================================
+    // LISTAR CÁLCULO DE HORAS TRABAJADAS (PRUEBA)
+    // =========================================
+    @PostMapping("/listar-calculo-horas-prueba")
+    public ResponseEntity<?> listarCalculoHorasTrabajadasPrueba(
+            @RequestBody Map<String, Object> request) {
+
+        String fechaInicio = (String) request.get("fechaInicio");
+        String fechaFin = (String) request.get("fechaFin");
+
+        return ResponseEntity.ok(
+                service.listarCalculoHorasTrabajadasPrueba(
+                        fechaInicio,
+                        fechaFin
+                )
+        );
+    }
+
 }
