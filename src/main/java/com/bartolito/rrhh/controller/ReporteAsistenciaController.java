@@ -138,7 +138,7 @@ public class ReporteAsistenciaController {
     // =========================================
     // LISTAR RESUMEN DE ASISTENCIA
     // =========================================
-    @PostMapping("/resumen/listar")
+    @PostMapping("/listar-asistencia-resumen")
     public ResponseEntity<?> listarResumen(@RequestBody Map<String, Object> request) {
 
         String empresaId = (String) request.get("empresaId");
