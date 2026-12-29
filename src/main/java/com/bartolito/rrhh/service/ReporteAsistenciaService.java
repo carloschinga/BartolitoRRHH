@@ -93,4 +93,32 @@ public class ReporteAsistenciaService {
     public List<Map<String, Object>> validarCierre(String fecha) {
         return repository.validarCierre(fecha);
     }
+
+    // =========================================
+    // LISTAR RESUMEN DE ASISTENCIA
+    // =========================================
+    public List<Map<String, Object>> listarResumen(
+            String empresaId,
+            String fechaInicio,
+            String fechaFin) {
+
+        return repository.listarResumen(
+                empresaId,
+                fechaInicio,
+                fechaFin
+        );
+    }
+
+    // =========================================
+    // LISTAR CÁLCULO DE HORAS TRABAJADAS (PRUEBA)
+    // =========================================
+    public List<Map<String, Object>> listarCalculoHorasTrabajadasPrueba(
+            String fechaInicio,
+            String fechaFin) {
+
+        return repository.listarCalculoHorasTrabajadasPrueba(
+                fechaInicio,
+                fechaFin
+        );
+    }
 }
