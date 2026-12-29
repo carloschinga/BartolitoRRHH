@@ -1090,6 +1090,23 @@ public class RRHHService {
         );
     }
 
+    public Map<String, Object> listarReporteMarcacionesComparativo(
+            int codiAsisProc, Integer usecodAUXRH) {
+
+        if (codiAsisProc <= 0) {
+            throw new IllegalArgumentException(
+                    "El código de asistencia procesada es obligatorio.");
+        }
+
+        if (usecodAUXRH != null) {
+            throw new IllegalArgumentException(
+                    "El reporte comparativo es exclusivo de supervisores.");
+        }
+
+        return repository.listarReporteMarcacionesComparativo(
+                codiAsisProc, usecodAUXRH);
+    }
+
     public List<Map<String, Object>> listarMinutosIncidencia(
             int codiPers,
             java.time.LocalDate fechaInicio,
@@ -1116,4 +1133,5 @@ public class RRHHService {
     }
 
 }
+
 
