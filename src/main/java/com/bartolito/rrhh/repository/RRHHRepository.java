@@ -3,8 +3,17 @@ package com.bartolito.rrhh.repository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.stereotype.Repository;
 
+import java.sql.CallableStatement;
+import java.sql.ResultSet;
+import java.sql.ResultSetMetaData;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.sql.Types;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -1674,6 +1683,99 @@ public class RRHHRepository {
                 usecodAUXRH
         );
     }
+    /**
+     * Reporte de auditoría: consume los cuatro conjuntos del SP en una
+     * única conexión. No recalcula ni escribe marcaciones.
+     */
+    public Map<String, Object> listarReporteMarcacionesComparativo(
+            int codiAsisProc, Integer usecodAUXRH) {
+
+        return sigoldJdbc.execute((ConnectionCallback<Map<String, Object>>) conexion -> {
+            String sql = "{call dbo.sp_bart_rrhh_reporte_marcaciones_comparativo(?, ?)}";
+
+            try (CallableStatement cs = conexion.prepareCall(sql)) {
+                cs.setInt(1, codiAsisProc);
+                if (usecodAUXRH == null) {
+                    cs.setNull(2, Types.INTEGER);
+                } else {
+                    cs.setInt(2, usecodAUXRH);
+                }
+
+                List<List<Map<String, Object>>> resultados = new ArrayList<>();
+                boolean hayResultado = cs.execute();
+
+                // SQL Server puede intercalar update counts. Las hojas vacías
+                // también cuentan como result sets: no se deben saltar.
+                while (true) {
+                    if (hayResultado) {
+                        try (ResultSet rs = cs.getResultSet()) {
+                            resultados.add(leerFilasComparativoMarcaciones(rs));
+                        }
+                    } else if (cs.getUpdateCount() == -1) {
+                        break;
+                    }
+                    hayResultado = cs.getMoreResults(Statement.CLOSE_CURRENT_RESULT);
+                }
+
+                if (resultados.size() != 4 || resultados.get(0).size() != 1) {
+                    throw new IllegalStateException(
+                            "El procedimiento comparativo no devolvió los cuatro resultados esperados.");
+                }
+
+                Map<String, Object> resumen = resultados.get(0).get(0);
+                Object codigo = resumen.get("codiAsisProc");
+                if (!(codigo instanceof Number)
+                        || ((Number) codigo).intValue() != codiAsisProc
+                        || !resumen.containsKey("Turnos")
+                        || !resumen.containsKey("Trabajadores")) {
+                    throw new IllegalStateException(
+                            "El resumen del comparativo no coincide con el procesamiento solicitado.");
+                }
+
+                Map<String, Object> data = new LinkedHashMap<>();
+                data.put("resumen", resumen);
+                data.put("comparativo", resultados.get(1));
+                data.put("ajustes", resultados.get(2));
+                data.put("marcaciones", resultados.get(3));
+                return data;
+            }
+        });
+    }
+
+    private List<Map<String, Object>> leerFilasComparativoMarcaciones(ResultSet rs)
+            throws SQLException {
+
+        List<Map<String, Object>> filas = new ArrayList<>();
+        ResultSetMetaData meta = rs.getMetaData();
+        int columnas = meta.getColumnCount();
+
+        while (rs.next()) {
+            Map<String, Object> fila = new LinkedHashMap<>();
+            for (int i = 1; i <= columnas; i++) {
+                String nombre = meta.getColumnLabel(i);
+                int tipo = meta.getColumnType(i);
+
+                // Conservar la representación SQL de fecha/hora (incluidos
+                // segundos y fechas de madrugada), sin convertir a UTC.
+                Object valor;
+                switch (tipo) {
+                    case Types.DATE:
+                    case Types.TIME:
+                    case Types.TIMESTAMP:
+                    case Types.TIME_WITH_TIMEZONE:
+                    case Types.TIMESTAMP_WITH_TIMEZONE:
+                        valor = rs.getString(i);
+                        break;
+                    default:
+                        valor = rs.getObject(i);
+                }
+                fila.put(nombre, valor);
+            }
+            filas.add(fila);
+        }
+        return filas;
+    }
+
     public List<Map<String, Object>> listarMinutosIncidencia(
             int codiPers,
             java.time.LocalDate fechaInicio,
@@ -1778,4 +1880,5 @@ public class RRHHRepository {
     }
 
 }
+
 

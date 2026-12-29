@@ -3401,6 +3401,58 @@ public class RRHHController {
         }
     }
 
+    @GetMapping("/asistencia-procesada/reporte-marcaciones-comparativo")
+    public ResponseEntity<Map<String, Object>> listarReporteMarcacionesComparativo(
+            @RequestParam("codiAsisProc") int codiAsisProc) {
+
+        // Exactamente el mismo alcance de acceso del reporte de ajustes.
+        Integer aux = permisoAUXRH();
+        if (aux != null || !esSupervisorPermiso(usuarioMarcacionAutenticado())) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of(
+                    "resultado", "error",
+                    "mensaje", "No tiene autorización para consultar este reporte."));
+        }
+
+        try {
+            Map<String, Object> data = service.listarReporteMarcacionesComparativo(
+                    codiAsisProc, aux);
+
+            return ResponseEntity.ok(Map.of(
+                    "resultado", "ok",
+                    "data", data));
+
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of(
+                    "resultado", "error",
+                    "mensaje", e.getMessage()));
+
+        } catch (Exception e) {
+            // Traducir únicamente los errores funcionales conocidos del SP.
+            Throwable causa = e;
+            while (causa != null) {
+                if (causa instanceof java.sql.SQLException) {
+                    java.sql.SQLException sql = (java.sql.SQLException) causa;
+                    if (sql.getErrorCode() == 58200) {
+                        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of(
+                                "resultado", "error",
+                                "mensaje", "Reporte exclusivo de supervisores."));
+                    }
+                    if (sql.getErrorCode() == 58201 || sql.getErrorCode() == 58202) {
+                        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
+                                "resultado", "error",
+                                "mensaje", "No existe una asistencia cerrada con turnos para este código."));
+                    }
+                }
+                causa = causa.getCause();
+            }
+
+            e.printStackTrace();
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of(
+                    "resultado", "error",
+                    "mensaje", "Error al consultar el comparativo de marcaciones."));
+        }
+    }
+
     @GetMapping("/minutosIncidencia/movimientos/{codiPers}")
     public ResponseEntity<Map<String, Object>> listarMinutosIncidencia(
 
@@ -3543,5 +3595,6 @@ public class RRHHController {
     }
 
 }
+
 
 
