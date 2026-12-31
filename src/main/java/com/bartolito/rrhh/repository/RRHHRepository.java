@@ -1512,6 +1512,62 @@ public class RRHHRepository {
     }
 
     // Identificador del turno ordinario para la interfaz de permisos. No modifica datos.
+    // Regularización explícita de permisos cuyo turno ya no está vigente.
+    public List<Map<String, Object>> consultarPermisosSinTurno(int grupo, String fecha, int actor, Integer aux) {
+        return sigoldJdbc.queryForList(
+                "EXEC dbo.sp_bart_rrhh_permiso_regularizar_sin_turno @modo='L', @codiGrup=?, @fecha=?, @usuario=?, @grupoAutorizado=?, @usecodAUXRH=?",
+                grupo, java.sql.Date.valueOf(fecha), actor, aux == null ? "SUPERV" : "AUXRH", aux);
+    }
+
+    public Map<String, Object> anularPermisoSinTurno(int grupo, String fecha, int actor, Integer aux,
+                                                     int idPermiso, String huella) {
+        return sigoldJdbc.execute((org.springframework.jdbc.core.ConnectionCallback<Map<String, Object>>) conexion -> {
+            try (java.sql.CallableStatement cs = conexion.prepareCall(
+                    "{call dbo.sp_bart_rrhh_permiso_regularizar_sin_turno(?,?,?,?,?,?,?,?)}")) {
+                cs.setString(1, "A");
+                cs.setInt(2, grupo);
+                cs.setDate(3, java.sql.Date.valueOf(fecha));
+                cs.setInt(4, actor);
+                cs.setString(5, aux == null ? "SUPERV" : "AUXRH");
+                if (aux == null) cs.setNull(6, java.sql.Types.INTEGER);
+                else cs.setInt(6, aux);
+                cs.setInt(7, idPermiso);
+                cs.setString(8, huella);
+
+                Map<String, Object> confirmado = null;
+                boolean resultado = cs.execute();
+                while (true) {
+                    if (resultado) {
+                        try (java.sql.ResultSet rs = cs.getResultSet()) {
+                            java.sql.ResultSetMetaData meta = rs.getMetaData();
+                            boolean esFinal = false;
+                            for (int i = 1; i <= meta.getColumnCount(); i++) {
+                                if ("estadoRegularizacion".equalsIgnoreCase(meta.getColumnLabel(i))) esFinal = true;
+                            }
+                            while (rs.next()) {
+                                if (!esFinal) continue;
+                                if (confirmado != null || !"ANULADO_CONFIRMADO".equals(rs.getString("estadoRegularizacion"))
+                                        || rs.getInt("IdPermiso") != idPermiso || rs.getBoolean("activo") || rs.wasNull()) {
+                                    throw new IllegalStateException("La confirmación no corresponde al permiso solicitado.");
+                                }
+                                confirmado = new java.util.LinkedHashMap<>();
+                                confirmado.put("estadoRegularizacion", "ANULADO_CONFIRMADO");
+                                confirmado.put("IdPermiso", idPermiso);
+                                confirmado.put("activo", false);
+                            }
+                        }
+                    } else if (cs.getUpdateCount() == -1) {
+                        break;
+                    }
+                    resultado = cs.getMoreResults(java.sql.Statement.CLOSE_CURRENT_RESULT);
+                }
+                if (confirmado == null) throw new IllegalStateException("No se confirmó la anulación del permiso.");
+                return confirmado;
+            }
+        });
+    }
+
+
     public Integer detalleHorarioPermiso(int codiHora, String inicio, String fin) {
         List<Integer> ids = sigoldJdbc.queryForList(
                 "SELECT hd.codiHoraDeta FROM dbo.bart_rrhh_asis_horario_detalle hd "
@@ -1880,5 +1936,6 @@ public class RRHHRepository {
     }
 
 }
+
 
 

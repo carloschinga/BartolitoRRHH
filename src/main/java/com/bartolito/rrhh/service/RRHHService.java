@@ -992,6 +992,16 @@ public class RRHHService {
         return repository.listarMarcacionesSinProgramacion(codiAsisProc, aux);
     }
 
+    public List<Map<String, Object>> consultarPermisosSinTurno(int grupo, String fecha, int actor, Integer aux) {
+        return repository.consultarPermisosSinTurno(grupo, fecha, actor, aux);
+    }
+
+    public Map<String, Object> anularPermisoSinTurno(int grupo, String fecha, int actor, Integer aux,
+                                                     int idPermiso, String huella) {
+        return repository.anularPermisoSinTurno(grupo, fecha, actor, aux, idPermiso, huella);
+    }
+
+
     public Integer detalleHorarioPermiso(int codiHora, String inicio, String fin) {
         return repository.detalleHorarioPermiso(codiHora, inicio, fin);
     }
@@ -1133,5 +1143,6 @@ public class RRHHService {
     }
 
 }
+
 
 
