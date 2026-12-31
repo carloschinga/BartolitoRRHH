@@ -198,7 +198,7 @@ public class RRHHController {
             Integer codiEmpr = Integer.parseInt(
                     requestBody.get("codiEmpr").toString());
 
-            if (!List.of("M", "MT", "T", "N", "D", "F").contains(tipoHora)) {
+            if (!List.of("M", "MT", "T", "N", "D", "F", "R").contains(tipoHora)) {
                 response.put("resultado", "error");
                 response.put("mensaje", "Tipo de horario inválido.");
                 return ResponseEntity.badRequest().body(response);
@@ -235,7 +235,7 @@ public class RRHHController {
             tipo = tipo.trim().toUpperCase();
 
             if (!java.util.Arrays.asList(
-                    "M", "MT", "T", "N", "D", "F").contains(tipo)
+                    "M", "MT", "T", "N", "D", "F", "R").contains(tipo)
                     || codiEmpr == null || codiEmpr < 0) {
 
                 response.put("resultado", "error");
@@ -3252,6 +3252,45 @@ public class RRHHController {
         return actor;
     }
 
+    // El contexto de autorización se obtiene del JWT, no de la petición.
+    @GetMapping("/asistencia/permisos/sin-turno")
+    public ResponseEntity<Map<String, Object>> consultarPermisosSinTurno(
+            @RequestParam("codiGrup") int codiGrup, @RequestParam("fecha") String fecha) {
+        Integer aux = permisoAUXRH();
+        int actor = actorPermisoPiloto(aux);
+        try {
+            if (codiGrup <= 0) throw new IllegalArgumentException("Grupo inválido.");
+            String dia = java.time.LocalDate.parse(fecha).toString();
+            return ResponseEntity.ok(Map.of("resultado", "ok", "data",
+                    service.consultarPermisosSinTurno(codiGrup, dia, actor, aux)));
+        } catch (java.time.DateTimeException e) {
+            return errorPermisoPiloto(new IllegalArgumentException("Fecha inválida."));
+        } catch (Exception e) {
+            return errorPermisoPiloto(e);
+        }
+    }
+
+    @PostMapping("/asistencia/permisos/sin-turno")
+    public ResponseEntity<Map<String, Object>> anularPermisoSinTurno(@RequestBody Map<String, Object> b) {
+        Integer aux = permisoAUXRH();
+        int actor = actorPermisoPiloto(aux);
+        try {
+            int grupo = contextoMarcacion(b, "codiGrup"), id = contextoMarcacion(b, "IdPermiso");
+            String fecha = java.time.LocalDate.parse(String.valueOf(b.get("fecha"))).toString();
+            String huella = String.valueOf(b.get("huella"));
+            if (grupo <= 0 || id <= 0 || !huella.matches("[0-9A-F]{64}")) {
+                throw new IllegalArgumentException("Confirmación de permiso inválida.");
+            }
+            return ResponseEntity.ok(Map.of("resultado", "ok", "data",
+                    service.anularPermisoSinTurno(grupo, fecha, actor, aux, id, huella)));
+        } catch (java.time.DateTimeException e) {
+            return errorPermisoPiloto(new IllegalArgumentException("Fecha inválida."));
+        } catch (Exception e) {
+            return errorPermisoPiloto(e);
+        }
+    }
+
+
     @GetMapping("/asistencia/permisos/piloto")
     public ResponseEntity<Map<String,Object>> consultarPermisoPiloto(@RequestParam int codiGrup,
                                                                      @RequestParam String fecha,@RequestParam int codiServ,@RequestParam int codiPers,
@@ -3595,6 +3634,7 @@ public class RRHHController {
     }
 
 }
+
 
 
 
